@@ -1,0 +1,3437 @@
+{
+ "generatedFrom": "scripts/schema-history.mjs",
+ "history": [
+  {
+   "version": 1,
+   "commit": "c488d18065be",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      )"
+    }
+   ]
+  },
+  {
+   "version": 2,
+   "commit": "e6b41b679f1a",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER)"
+    }
+   ]
+  },
+  {
+   "version": 3,
+   "commit": "3ed3f971b572",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER)"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    }
+   ]
+  },
+  {
+   "version": 4,
+   "commit": "3c57253a0fcd",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    }
+   ]
+  },
+  {
+   "version": 5,
+   "commit": "daff0022c090",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    }
+   ]
+  },
+  {
+   "version": 6,
+   "commit": "234ba1d98019",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    }
+   ]
+  },
+  {
+   "version": 7,
+   "commit": "2df65a94cca6",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    }
+   ]
+  },
+  {
+   "version": 8,
+   "commit": "f81203e32365",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    }
+   ]
+  },
+  {
+   "version": 9,
+   "commit": "16fb3d0837b9",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    }
+   ]
+  },
+  {
+   "version": 10,
+   "commit": "c0cdead3c82a",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index",
+     "tbl": "search_index",
+     "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n      kind UNINDEXED,\n      ref_id UNINDEXED,\n      scope UNINDEXED,\n      ts UNINDEXED,\n      body,\n      tokenize = 'unicode61 remove_diacritics 2'\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index_config",
+     "tbl": "search_index_config",
+     "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_index_content",
+     "tbl": "search_index_content",
+     "sql": "CREATE TABLE 'search_index_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3, c4)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_data",
+     "tbl": "search_index_data",
+     "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_docsize",
+     "tbl": "search_index_docsize",
+     "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_idx",
+     "tbl": "search_index_idx",
+     "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_state",
+     "tbl": "search_state",
+     "sql": "CREATE TABLE search_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER NOT NULL DEFAULT 0,\n      updated_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    }
+   ]
+  },
+  {
+   "version": 11,
+   "commit": "60cce9ce2e39",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "goal_sources",
+     "tbl": "goal_sources",
+     "sql": "CREATE TABLE goal_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goals",
+     "tbl": "goals",
+     "sql": "CREATE TABLE goals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index",
+     "tbl": "search_index",
+     "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n      kind UNINDEXED,\n      ref_id UNINDEXED,\n      scope UNINDEXED,\n      ts UNINDEXED,\n      body,\n      tokenize = 'unicode61 remove_diacritics 2'\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index_config",
+     "tbl": "search_index_config",
+     "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_index_content",
+     "tbl": "search_index_content",
+     "sql": "CREATE TABLE 'search_index_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3, c4)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_data",
+     "tbl": "search_index_data",
+     "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_docsize",
+     "tbl": "search_index_docsize",
+     "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_idx",
+     "tbl": "search_index_idx",
+     "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_state",
+     "tbl": "search_state",
+     "sql": "CREATE TABLE search_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER NOT NULL DEFAULT 0,\n      updated_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    , goal_id INTEGER REFERENCES goals(id))"
+    }
+   ]
+  },
+  {
+   "version": 12,
+   "commit": "583af0645984",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agent_sources",
+     "tbl": "agent_sources",
+     "sql": "CREATE TABLE agent_sources (\n      agent_name TEXT NOT NULL REFERENCES agents(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (agent_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agents",
+     "tbl": "agents",
+     "sql": "CREATE TABLE agents (\n      name TEXT PRIMARY KEY,\n      harness TEXT NOT NULL,\n      persona TEXT,\n      session_id TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "goal_sources",
+     "tbl": "goal_sources",
+     "sql": "CREATE TABLE goal_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goals",
+     "tbl": "goals",
+     "sql": "CREATE TABLE goals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index",
+     "tbl": "search_index",
+     "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n      kind UNINDEXED,\n      ref_id UNINDEXED,\n      scope UNINDEXED,\n      ts UNINDEXED,\n      body,\n      tokenize = 'unicode61 remove_diacritics 2'\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index_config",
+     "tbl": "search_index_config",
+     "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_index_content",
+     "tbl": "search_index_content",
+     "sql": "CREATE TABLE 'search_index_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3, c4)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_data",
+     "tbl": "search_index_data",
+     "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_docsize",
+     "tbl": "search_index_docsize",
+     "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_idx",
+     "tbl": "search_index_idx",
+     "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_state",
+     "tbl": "search_state",
+     "sql": "CREATE TABLE search_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER NOT NULL DEFAULT 0,\n      updated_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    , goal_id INTEGER REFERENCES goals(id))"
+    }
+   ]
+  },
+  {
+   "version": 13,
+   "commit": "77ec34aafb4f",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agent_sources",
+     "tbl": "agent_sources",
+     "sql": "CREATE TABLE agent_sources (\n      agent_name TEXT NOT NULL REFERENCES agents(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (agent_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agents",
+     "tbl": "agents",
+     "sql": "CREATE TABLE agents (\n      name TEXT PRIMARY KEY,\n      harness TEXT NOT NULL,\n      persona TEXT,\n      session_id TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "goal_sources",
+     "tbl": "goal_sources",
+     "sql": "CREATE TABLE goal_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goals",
+     "tbl": "goals",
+     "sql": "CREATE TABLE goals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "mirror_state",
+     "tbl": "mirror_state",
+     "sql": "CREATE TABLE mirror_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER,\n      updated_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index",
+     "tbl": "search_index",
+     "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n      kind UNINDEXED,\n      ref_id UNINDEXED,\n      scope UNINDEXED,\n      ts UNINDEXED,\n      body,\n      tokenize = 'unicode61 remove_diacritics 2'\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index_config",
+     "tbl": "search_index_config",
+     "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_index_content",
+     "tbl": "search_index_content",
+     "sql": "CREATE TABLE 'search_index_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3, c4)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_data",
+     "tbl": "search_index_data",
+     "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_docsize",
+     "tbl": "search_index_docsize",
+     "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_idx",
+     "tbl": "search_index_idx",
+     "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_state",
+     "tbl": "search_state",
+     "sql": "CREATE TABLE search_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER NOT NULL DEFAULT 0,\n      updated_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    , goal_id INTEGER REFERENCES goals(id))"
+    }
+   ]
+  },
+  {
+   "version": 14,
+   "commit": "2ba08961aec5",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agent_sources",
+     "tbl": "agent_sources",
+     "sql": "CREATE TABLE agent_sources (\n      agent_name TEXT NOT NULL REFERENCES agents(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (agent_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agents",
+     "tbl": "agents",
+     "sql": "CREATE TABLE agents (\n      name TEXT PRIMARY KEY,\n      harness TEXT NOT NULL,\n      persona TEXT,\n      session_id TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "goal_close_sources",
+     "tbl": "goal_close_sources",
+     "sql": "CREATE TABLE goal_close_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_sources",
+     "tbl": "goal_sources",
+     "sql": "CREATE TABLE goal_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goals",
+     "tbl": "goals",
+     "sql": "CREATE TABLE goals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "mirror_state",
+     "tbl": "mirror_state",
+     "sql": "CREATE TABLE mirror_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER,\n      updated_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index",
+     "tbl": "search_index",
+     "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n      kind UNINDEXED,\n      ref_id UNINDEXED,\n      scope UNINDEXED,\n      ts UNINDEXED,\n      body,\n      tokenize = 'unicode61 remove_diacritics 2'\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index_config",
+     "tbl": "search_index_config",
+     "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_index_content",
+     "tbl": "search_index_content",
+     "sql": "CREATE TABLE 'search_index_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3, c4)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_data",
+     "tbl": "search_index_data",
+     "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_docsize",
+     "tbl": "search_index_docsize",
+     "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_idx",
+     "tbl": "search_index_idx",
+     "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_state",
+     "tbl": "search_state",
+     "sql": "CREATE TABLE search_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER NOT NULL DEFAULT 0,\n      updated_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    , goal_id INTEGER REFERENCES goals(id))"
+    }
+   ]
+  },
+  {
+   "version": 16,
+   "commit": "1ebb61f07023",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agent_sources",
+     "tbl": "agent_sources",
+     "sql": "CREATE TABLE agent_sources (\n      agent_name TEXT NOT NULL REFERENCES agents(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (agent_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agents",
+     "tbl": "agents",
+     "sql": "CREATE TABLE agents (\n      name TEXT PRIMARY KEY,\n      harness TEXT NOT NULL,\n      persona TEXT,\n      session_id TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "goal_close_sources",
+     "tbl": "goal_close_sources",
+     "sql": "CREATE TABLE goal_close_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_sources",
+     "tbl": "goal_sources",
+     "sql": "CREATE TABLE goal_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goals",
+     "tbl": "goals",
+     "sql": "CREATE TABLE goals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "mirror_state",
+     "tbl": "mirror_state",
+     "sql": "CREATE TABLE mirror_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER,\n      updated_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedule_sources",
+     "tbl": "schedule_sources",
+     "sql": "CREATE TABLE schedule_sources (\n      schedule_name TEXT NOT NULL REFERENCES schedules(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (schedule_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedules",
+     "tbl": "schedules",
+     "sql": "CREATE TABLE schedules (\n      name TEXT PRIMARY KEY,\n      spec TEXT NOT NULL,\n      argv_json TEXT NOT NULL,\n      path TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index",
+     "tbl": "search_index",
+     "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n      kind UNINDEXED,\n      ref_id UNINDEXED,\n      scope UNINDEXED,\n      ts UNINDEXED,\n      body,\n      tokenize = 'unicode61 remove_diacritics 2'\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index_config",
+     "tbl": "search_index_config",
+     "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_index_content",
+     "tbl": "search_index_content",
+     "sql": "CREATE TABLE 'search_index_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3, c4)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_data",
+     "tbl": "search_index_data",
+     "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_docsize",
+     "tbl": "search_index_docsize",
+     "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_idx",
+     "tbl": "search_index_idx",
+     "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_state",
+     "tbl": "search_state",
+     "sql": "CREATE TABLE search_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER NOT NULL DEFAULT 0,\n      updated_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    , goal_id INTEGER REFERENCES goals(id))"
+    },
+    {
+     "type": "table",
+     "name": "template_sources",
+     "tbl": "template_sources",
+     "sql": "CREATE TABLE template_sources (\n      template_name TEXT NOT NULL REFERENCES workflow_templates(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (template_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_sources",
+     "tbl": "workflow_sources",
+     "sql": "CREATE TABLE workflow_sources (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (workflow_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_steps",
+     "tbl": "workflow_steps",
+     "sql": "CREATE TABLE workflow_steps (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      idx INTEGER NOT NULL,\n      kind TEXT NOT NULL,\n      title TEXT NOT NULL,\n      lane TEXT,\n      status TEXT NOT NULL,\n      event_id INTEGER REFERENCES events(id),\n      report_path TEXT,\n      PRIMARY KEY (workflow_id, idx)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_templates",
+     "tbl": "workflow_templates",
+     "sql": "CREATE TABLE workflow_templates (\n      name TEXT PRIMARY KEY,\n      body_json TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflows",
+     "tbl": "workflows",
+     "sql": "CREATE TABLE workflows (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      name TEXT NOT NULL,\n      source TEXT NOT NULL,\n      template_name TEXT,\n      status TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL\n    )"
+    }
+   ]
+  },
+  {
+   "version": 17,
+   "commit": "f9007a7abbeb",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agent_sources",
+     "tbl": "agent_sources",
+     "sql": "CREATE TABLE agent_sources (\n      agent_name TEXT NOT NULL REFERENCES agents(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (agent_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agents",
+     "tbl": "agents",
+     "sql": "CREATE TABLE agents (\n      name TEXT PRIMARY KEY,\n      harness TEXT NOT NULL,\n      persona TEXT,\n      session_id TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "forge_proposals",
+     "tbl": "forge_proposals",
+     "sql": "CREATE TABLE forge_proposals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      key TEXT NOT NULL UNIQUE,\n      kind TEXT NOT NULL,\n      name TEXT NOT NULL,\n      description TEXT NOT NULL,\n      draft TEXT NOT NULL,\n      status TEXT NOT NULL,\n      session_ids TEXT NOT NULL,\n      evidence TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL,\n      decided_at TEXT,\n      reason TEXT,\n      skill_path TEXT,\n      agents_path TEXT,\n      written_sha TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "forge_sources",
+     "tbl": "forge_sources",
+     "sql": "CREATE TABLE forge_sources (\n      proposal_id INTEGER NOT NULL REFERENCES forge_proposals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (proposal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_close_sources",
+     "tbl": "goal_close_sources",
+     "sql": "CREATE TABLE goal_close_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_sources",
+     "tbl": "goal_sources",
+     "sql": "CREATE TABLE goal_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goals",
+     "tbl": "goals",
+     "sql": "CREATE TABLE goals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "mirror_state",
+     "tbl": "mirror_state",
+     "sql": "CREATE TABLE mirror_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER,\n      updated_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedule_sources",
+     "tbl": "schedule_sources",
+     "sql": "CREATE TABLE schedule_sources (\n      schedule_name TEXT NOT NULL REFERENCES schedules(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (schedule_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedules",
+     "tbl": "schedules",
+     "sql": "CREATE TABLE schedules (\n      name TEXT PRIMARY KEY,\n      spec TEXT NOT NULL,\n      argv_json TEXT NOT NULL,\n      path TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index",
+     "tbl": "search_index",
+     "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n      kind UNINDEXED,\n      ref_id UNINDEXED,\n      scope UNINDEXED,\n      ts UNINDEXED,\n      body,\n      tokenize = 'unicode61 remove_diacritics 2'\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index_config",
+     "tbl": "search_index_config",
+     "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_index_content",
+     "tbl": "search_index_content",
+     "sql": "CREATE TABLE 'search_index_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3, c4)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_data",
+     "tbl": "search_index_data",
+     "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_docsize",
+     "tbl": "search_index_docsize",
+     "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_idx",
+     "tbl": "search_index_idx",
+     "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_state",
+     "tbl": "search_state",
+     "sql": "CREATE TABLE search_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER NOT NULL DEFAULT 0,\n      updated_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    , goal_id INTEGER REFERENCES goals(id))"
+    },
+    {
+     "type": "table",
+     "name": "template_sources",
+     "tbl": "template_sources",
+     "sql": "CREATE TABLE template_sources (\n      template_name TEXT NOT NULL REFERENCES workflow_templates(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (template_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_sources",
+     "tbl": "workflow_sources",
+     "sql": "CREATE TABLE workflow_sources (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (workflow_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_steps",
+     "tbl": "workflow_steps",
+     "sql": "CREATE TABLE workflow_steps (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      idx INTEGER NOT NULL,\n      kind TEXT NOT NULL,\n      title TEXT NOT NULL,\n      lane TEXT,\n      status TEXT NOT NULL,\n      event_id INTEGER REFERENCES events(id),\n      report_path TEXT,\n      PRIMARY KEY (workflow_id, idx)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_templates",
+     "tbl": "workflow_templates",
+     "sql": "CREATE TABLE workflow_templates (\n      name TEXT PRIMARY KEY,\n      body_json TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflows",
+     "tbl": "workflows",
+     "sql": "CREATE TABLE workflows (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      name TEXT NOT NULL,\n      source TEXT NOT NULL,\n      template_name TEXT,\n      status TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL\n    )"
+    }
+   ]
+  },
+  {
+   "version": 21,
+   "commit": "fea7eb19cdda",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_doc_citations_fact",
+     "tbl": "doc_citations",
+     "sql": "CREATE INDEX idx_doc_citations_fact ON doc_citations(fact_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_doc_revisions_doc",
+     "tbl": "doc_revisions",
+     "sql": "CREATE INDEX idx_doc_revisions_doc ON doc_revisions(doc_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agent_sources",
+     "tbl": "agent_sources",
+     "sql": "CREATE TABLE agent_sources (\n      agent_name TEXT NOT NULL REFERENCES agents(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (agent_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agents",
+     "tbl": "agents",
+     "sql": "CREATE TABLE agents (\n      name TEXT PRIMARY KEY,\n      harness TEXT NOT NULL,\n      persona TEXT,\n      session_id TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "doc_citations",
+     "tbl": "doc_citations",
+     "sql": "CREATE TABLE doc_citations (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      fact_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      doc_id INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE,\n      rev INTEGER NOT NULL,\n      paragraph INTEGER NOT NULL,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      created_at TEXT NOT NULL,\n      UNIQUE (fact_id, doc_id, rev, paragraph)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "doc_revisions",
+     "tbl": "doc_revisions",
+     "sql": "CREATE TABLE doc_revisions (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      doc_id INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE,\n      rev INTEGER NOT NULL,\n      sha256 TEXT NOT NULL,\n      bytes INTEGER NOT NULL,\n      content TEXT NOT NULL,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      created_at TEXT NOT NULL,\n      UNIQUE (doc_id, rev)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "docs",
+     "tbl": "docs",
+     "sql": "CREATE TABLE docs (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "fact_embeddings",
+     "tbl": "fact_embeddings",
+     "sql": "CREATE TABLE fact_embeddings (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      model TEXT NOT NULL,\n      dims INTEGER NOT NULL,\n      text_hash TEXT NOT NULL,\n      vec BLOB NOT NULL,\n      created_at TEXT NOT NULL,\n      PRIMARY KEY (memory_id, model)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "forge_proposals",
+     "tbl": "forge_proposals",
+     "sql": "CREATE TABLE forge_proposals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      key TEXT NOT NULL UNIQUE,\n      kind TEXT NOT NULL,\n      name TEXT NOT NULL,\n      description TEXT NOT NULL,\n      draft TEXT NOT NULL,\n      status TEXT NOT NULL,\n      session_ids TEXT NOT NULL,\n      evidence TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL,\n      decided_at TEXT,\n      reason TEXT,\n      skill_path TEXT,\n      agents_path TEXT,\n      written_sha TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "forge_sources",
+     "tbl": "forge_sources",
+     "sql": "CREATE TABLE forge_sources (\n      proposal_id INTEGER NOT NULL REFERENCES forge_proposals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (proposal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_close_sources",
+     "tbl": "goal_close_sources",
+     "sql": "CREATE TABLE goal_close_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_sources",
+     "tbl": "goal_sources",
+     "sql": "CREATE TABLE goal_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goals",
+     "tbl": "goals",
+     "sql": "CREATE TABLE goals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "mirror_state",
+     "tbl": "mirror_state",
+     "sql": "CREATE TABLE mirror_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER,\n      updated_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedule_sources",
+     "tbl": "schedule_sources",
+     "sql": "CREATE TABLE schedule_sources (\n      schedule_name TEXT NOT NULL REFERENCES schedules(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (schedule_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedules",
+     "tbl": "schedules",
+     "sql": "CREATE TABLE schedules (\n      name TEXT PRIMARY KEY,\n      spec TEXT NOT NULL,\n      argv_json TEXT NOT NULL,\n      path TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index",
+     "tbl": "search_index",
+     "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n      kind UNINDEXED,\n      ref_id UNINDEXED,\n      scope UNINDEXED,\n      ts UNINDEXED,\n      body,\n      tokenize = 'unicode61 remove_diacritics 2'\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index_config",
+     "tbl": "search_index_config",
+     "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_index_content",
+     "tbl": "search_index_content",
+     "sql": "CREATE TABLE 'search_index_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3, c4)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_data",
+     "tbl": "search_index_data",
+     "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_docsize",
+     "tbl": "search_index_docsize",
+     "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_idx",
+     "tbl": "search_index_idx",
+     "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_state",
+     "tbl": "search_state",
+     "sql": "CREATE TABLE search_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER NOT NULL DEFAULT 0,\n      updated_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    , goal_id INTEGER REFERENCES goals(id))"
+    },
+    {
+     "type": "table",
+     "name": "template_sources",
+     "tbl": "template_sources",
+     "sql": "CREATE TABLE template_sources (\n      template_name TEXT NOT NULL REFERENCES workflow_templates(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (template_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "text_embeddings",
+     "tbl": "text_embeddings",
+     "sql": "CREATE TABLE text_embeddings (\n      kind TEXT NOT NULL,\n      ref_id INTEGER NOT NULL,\n      chunk INTEGER NOT NULL,\n      model TEXT NOT NULL,\n      dims INTEGER NOT NULL,\n      text_hash TEXT NOT NULL,\n      vec BLOB NOT NULL,\n      created_at TEXT NOT NULL,\n      PRIMARY KEY (kind, ref_id, chunk, model)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_sources",
+     "tbl": "workflow_sources",
+     "sql": "CREATE TABLE workflow_sources (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (workflow_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_steps",
+     "tbl": "workflow_steps",
+     "sql": "CREATE TABLE workflow_steps (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      idx INTEGER NOT NULL,\n      kind TEXT NOT NULL,\n      title TEXT NOT NULL,\n      lane TEXT,\n      status TEXT NOT NULL,\n      event_id INTEGER REFERENCES events(id),\n      report_path TEXT, depends_json TEXT,\n      PRIMARY KEY (workflow_id, idx)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_templates",
+     "tbl": "workflow_templates",
+     "sql": "CREATE TABLE workflow_templates (\n      name TEXT PRIMARY KEY,\n      body_json TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflows",
+     "tbl": "workflows",
+     "sql": "CREATE TABLE workflows (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      name TEXT NOT NULL,\n      source TEXT NOT NULL,\n      template_name TEXT,\n      status TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL\n    )"
+    }
+   ]
+  },
+  {
+   "version": 22,
+   "commit": "1ae2afdbf5fd",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_doc_citations_fact",
+     "tbl": "doc_citations",
+     "sql": "CREATE INDEX idx_doc_citations_fact ON doc_citations(fact_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_doc_revisions_doc",
+     "tbl": "doc_revisions",
+     "sql": "CREATE INDEX idx_doc_revisions_doc ON doc_revisions(doc_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_mcp_tool_pins_active",
+     "tbl": "mcp_tool_pins",
+     "sql": "CREATE UNIQUE INDEX idx_mcp_tool_pins_active\n      ON mcp_tool_pins(server, tool) WHERE active = 1"
+    },
+    {
+     "type": "index",
+     "name": "idx_mcp_tool_pins_server",
+     "tbl": "mcp_tool_pins",
+     "sql": "CREATE INDEX idx_mcp_tool_pins_server\n      ON mcp_tool_pins(server, active, tool)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agent_sources",
+     "tbl": "agent_sources",
+     "sql": "CREATE TABLE agent_sources (\n      agent_name TEXT NOT NULL REFERENCES agents(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (agent_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agents",
+     "tbl": "agents",
+     "sql": "CREATE TABLE agents (\n      name TEXT PRIMARY KEY,\n      harness TEXT NOT NULL,\n      persona TEXT,\n      session_id TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "doc_citations",
+     "tbl": "doc_citations",
+     "sql": "CREATE TABLE doc_citations (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      fact_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      doc_id INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE,\n      rev INTEGER NOT NULL,\n      paragraph INTEGER NOT NULL,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      created_at TEXT NOT NULL,\n      UNIQUE (fact_id, doc_id, rev, paragraph)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "doc_revisions",
+     "tbl": "doc_revisions",
+     "sql": "CREATE TABLE doc_revisions (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      doc_id INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE,\n      rev INTEGER NOT NULL,\n      sha256 TEXT NOT NULL,\n      bytes INTEGER NOT NULL,\n      content TEXT NOT NULL,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      created_at TEXT NOT NULL,\n      UNIQUE (doc_id, rev)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "docs",
+     "tbl": "docs",
+     "sql": "CREATE TABLE docs (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "fact_embeddings",
+     "tbl": "fact_embeddings",
+     "sql": "CREATE TABLE fact_embeddings (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      model TEXT NOT NULL,\n      dims INTEGER NOT NULL,\n      text_hash TEXT NOT NULL,\n      vec BLOB NOT NULL,\n      created_at TEXT NOT NULL,\n      PRIMARY KEY (memory_id, model)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "forge_proposals",
+     "tbl": "forge_proposals",
+     "sql": "CREATE TABLE forge_proposals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      key TEXT NOT NULL UNIQUE,\n      kind TEXT NOT NULL,\n      name TEXT NOT NULL,\n      description TEXT NOT NULL,\n      draft TEXT NOT NULL,\n      status TEXT NOT NULL,\n      session_ids TEXT NOT NULL,\n      evidence TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL,\n      decided_at TEXT,\n      reason TEXT,\n      skill_path TEXT,\n      agents_path TEXT,\n      written_sha TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "forge_sources",
+     "tbl": "forge_sources",
+     "sql": "CREATE TABLE forge_sources (\n      proposal_id INTEGER NOT NULL REFERENCES forge_proposals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (proposal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_close_sources",
+     "tbl": "goal_close_sources",
+     "sql": "CREATE TABLE goal_close_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_sources",
+     "tbl": "goal_sources",
+     "sql": "CREATE TABLE goal_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goals",
+     "tbl": "goals",
+     "sql": "CREATE TABLE goals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "mcp_tool_pins",
+     "tbl": "mcp_tool_pins",
+     "sql": "CREATE TABLE mcp_tool_pins (\n      server TEXT NOT NULL,\n      tool TEXT NOT NULL,\n      hash TEXT NOT NULL,\n      first_event INTEGER NOT NULL REFERENCES events(id),\n      active INTEGER NOT NULL CHECK (active IN (0, 1)),\n      PRIMARY KEY (server, tool, hash)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "mirror_state",
+     "tbl": "mirror_state",
+     "sql": "CREATE TABLE mirror_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER,\n      updated_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedule_sources",
+     "tbl": "schedule_sources",
+     "sql": "CREATE TABLE schedule_sources (\n      schedule_name TEXT NOT NULL REFERENCES schedules(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (schedule_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedules",
+     "tbl": "schedules",
+     "sql": "CREATE TABLE schedules (\n      name TEXT PRIMARY KEY,\n      spec TEXT NOT NULL,\n      argv_json TEXT NOT NULL,\n      path TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index",
+     "tbl": "search_index",
+     "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n      kind UNINDEXED,\n      ref_id UNINDEXED,\n      scope UNINDEXED,\n      ts UNINDEXED,\n      body,\n      tokenize = 'unicode61 remove_diacritics 2'\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index_config",
+     "tbl": "search_index_config",
+     "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_index_content",
+     "tbl": "search_index_content",
+     "sql": "CREATE TABLE 'search_index_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3, c4)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_data",
+     "tbl": "search_index_data",
+     "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_docsize",
+     "tbl": "search_index_docsize",
+     "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_idx",
+     "tbl": "search_index_idx",
+     "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_state",
+     "tbl": "search_state",
+     "sql": "CREATE TABLE search_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER NOT NULL DEFAULT 0,\n      updated_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    , goal_id INTEGER REFERENCES goals(id))"
+    },
+    {
+     "type": "table",
+     "name": "template_sources",
+     "tbl": "template_sources",
+     "sql": "CREATE TABLE template_sources (\n      template_name TEXT NOT NULL REFERENCES workflow_templates(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (template_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "text_embeddings",
+     "tbl": "text_embeddings",
+     "sql": "CREATE TABLE text_embeddings (\n      kind TEXT NOT NULL,\n      ref_id INTEGER NOT NULL,\n      chunk INTEGER NOT NULL,\n      model TEXT NOT NULL,\n      dims INTEGER NOT NULL,\n      text_hash TEXT NOT NULL,\n      vec BLOB NOT NULL,\n      created_at TEXT NOT NULL,\n      PRIMARY KEY (kind, ref_id, chunk, model)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_sources",
+     "tbl": "workflow_sources",
+     "sql": "CREATE TABLE workflow_sources (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (workflow_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_steps",
+     "tbl": "workflow_steps",
+     "sql": "CREATE TABLE workflow_steps (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      idx INTEGER NOT NULL,\n      kind TEXT NOT NULL,\n      title TEXT NOT NULL,\n      lane TEXT,\n      status TEXT NOT NULL,\n      event_id INTEGER REFERENCES events(id),\n      report_path TEXT, depends_json TEXT,\n      PRIMARY KEY (workflow_id, idx)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_templates",
+     "tbl": "workflow_templates",
+     "sql": "CREATE TABLE workflow_templates (\n      name TEXT PRIMARY KEY,\n      body_json TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflows",
+     "tbl": "workflows",
+     "sql": "CREATE TABLE workflows (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      name TEXT NOT NULL,\n      source TEXT NOT NULL,\n      template_name TEXT,\n      status TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL\n    )"
+    }
+   ]
+  },
+  {
+   "version": 23,
+   "commit": "f4d6c6a3df23",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_doc_citations_fact",
+     "tbl": "doc_citations",
+     "sql": "CREATE INDEX idx_doc_citations_fact ON doc_citations(fact_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_doc_revisions_doc",
+     "tbl": "doc_revisions",
+     "sql": "CREATE INDEX idx_doc_revisions_doc ON doc_revisions(doc_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_mcp_tool_pins_active",
+     "tbl": "mcp_tool_pins",
+     "sql": "CREATE UNIQUE INDEX idx_mcp_tool_pins_active\n      ON mcp_tool_pins(server, tool) WHERE active = 1"
+    },
+    {
+     "type": "index",
+     "name": "idx_mcp_tool_pins_server",
+     "tbl": "mcp_tool_pins",
+     "sql": "CREATE INDEX idx_mcp_tool_pins_server\n      ON mcp_tool_pins(server, active, tool)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_validity",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_validity ON memories(scope, valid_from_event, invalidated_by_event)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agent_sources",
+     "tbl": "agent_sources",
+     "sql": "CREATE TABLE agent_sources (\n      agent_name TEXT NOT NULL REFERENCES agents(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (agent_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agents",
+     "tbl": "agents",
+     "sql": "CREATE TABLE agents (\n      name TEXT PRIMARY KEY,\n      harness TEXT NOT NULL,\n      persona TEXT,\n      session_id TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "doc_citations",
+     "tbl": "doc_citations",
+     "sql": "CREATE TABLE doc_citations (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      fact_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      doc_id INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE,\n      rev INTEGER NOT NULL,\n      paragraph INTEGER NOT NULL,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      created_at TEXT NOT NULL,\n      UNIQUE (fact_id, doc_id, rev, paragraph)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "doc_revisions",
+     "tbl": "doc_revisions",
+     "sql": "CREATE TABLE doc_revisions (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      doc_id INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE,\n      rev INTEGER NOT NULL,\n      sha256 TEXT NOT NULL,\n      bytes INTEGER NOT NULL,\n      content TEXT NOT NULL,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      created_at TEXT NOT NULL,\n      UNIQUE (doc_id, rev)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "docs",
+     "tbl": "docs",
+     "sql": "CREATE TABLE docs (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT)"
+    },
+    {
+     "type": "table",
+     "name": "fact_embeddings",
+     "tbl": "fact_embeddings",
+     "sql": "CREATE TABLE fact_embeddings (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      model TEXT NOT NULL,\n      dims INTEGER NOT NULL,\n      text_hash TEXT NOT NULL,\n      vec BLOB NOT NULL,\n      created_at TEXT NOT NULL,\n      PRIMARY KEY (memory_id, model)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "forge_proposals",
+     "tbl": "forge_proposals",
+     "sql": "CREATE TABLE forge_proposals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      key TEXT NOT NULL UNIQUE,\n      kind TEXT NOT NULL,\n      name TEXT NOT NULL,\n      description TEXT NOT NULL,\n      draft TEXT NOT NULL,\n      status TEXT NOT NULL,\n      session_ids TEXT NOT NULL,\n      evidence TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL,\n      decided_at TEXT,\n      reason TEXT,\n      skill_path TEXT,\n      agents_path TEXT,\n      written_sha TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "forge_sources",
+     "tbl": "forge_sources",
+     "sql": "CREATE TABLE forge_sources (\n      proposal_id INTEGER NOT NULL REFERENCES forge_proposals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (proposal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_close_sources",
+     "tbl": "goal_close_sources",
+     "sql": "CREATE TABLE goal_close_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_sources",
+     "tbl": "goal_sources",
+     "sql": "CREATE TABLE goal_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goals",
+     "tbl": "goals",
+     "sql": "CREATE TABLE goals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "mcp_tool_pins",
+     "tbl": "mcp_tool_pins",
+     "sql": "CREATE TABLE mcp_tool_pins (\n      server TEXT NOT NULL,\n      tool TEXT NOT NULL,\n      hash TEXT NOT NULL,\n      first_event INTEGER NOT NULL REFERENCES events(id),\n      active INTEGER NOT NULL CHECK (active IN (0, 1)),\n      PRIMARY KEY (server, tool, hash)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    , valid_from_event INTEGER REFERENCES events(id), invalidated_by_event INTEGER REFERENCES events(id))"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "mirror_state",
+     "tbl": "mirror_state",
+     "sql": "CREATE TABLE mirror_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER,\n      updated_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedule_sources",
+     "tbl": "schedule_sources",
+     "sql": "CREATE TABLE schedule_sources (\n      schedule_name TEXT NOT NULL REFERENCES schedules(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (schedule_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedules",
+     "tbl": "schedules",
+     "sql": "CREATE TABLE schedules (\n      name TEXT PRIMARY KEY,\n      spec TEXT NOT NULL,\n      argv_json TEXT NOT NULL,\n      path TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index",
+     "tbl": "search_index",
+     "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n      kind UNINDEXED,\n      ref_id UNINDEXED,\n      scope UNINDEXED,\n      ts UNINDEXED,\n      body,\n      tokenize = 'unicode61 remove_diacritics 2'\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index_config",
+     "tbl": "search_index_config",
+     "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_index_content",
+     "tbl": "search_index_content",
+     "sql": "CREATE TABLE 'search_index_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3, c4)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_data",
+     "tbl": "search_index_data",
+     "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_docsize",
+     "tbl": "search_index_docsize",
+     "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_idx",
+     "tbl": "search_index_idx",
+     "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_state",
+     "tbl": "search_state",
+     "sql": "CREATE TABLE search_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER NOT NULL DEFAULT 0,\n      updated_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    , goal_id INTEGER REFERENCES goals(id))"
+    },
+    {
+     "type": "table",
+     "name": "template_sources",
+     "tbl": "template_sources",
+     "sql": "CREATE TABLE template_sources (\n      template_name TEXT NOT NULL REFERENCES workflow_templates(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (template_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "text_embeddings",
+     "tbl": "text_embeddings",
+     "sql": "CREATE TABLE text_embeddings (\n      kind TEXT NOT NULL,\n      ref_id INTEGER NOT NULL,\n      chunk INTEGER NOT NULL,\n      model TEXT NOT NULL,\n      dims INTEGER NOT NULL,\n      text_hash TEXT NOT NULL,\n      vec BLOB NOT NULL,\n      created_at TEXT NOT NULL,\n      PRIMARY KEY (kind, ref_id, chunk, model)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_sources",
+     "tbl": "workflow_sources",
+     "sql": "CREATE TABLE workflow_sources (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (workflow_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_steps",
+     "tbl": "workflow_steps",
+     "sql": "CREATE TABLE workflow_steps (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      idx INTEGER NOT NULL,\n      kind TEXT NOT NULL,\n      title TEXT NOT NULL,\n      lane TEXT,\n      status TEXT NOT NULL,\n      event_id INTEGER REFERENCES events(id),\n      report_path TEXT, depends_json TEXT,\n      PRIMARY KEY (workflow_id, idx)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_templates",
+     "tbl": "workflow_templates",
+     "sql": "CREATE TABLE workflow_templates (\n      name TEXT PRIMARY KEY,\n      body_json TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflows",
+     "tbl": "workflows",
+     "sql": "CREATE TABLE workflows (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      name TEXT NOT NULL,\n      source TEXT NOT NULL,\n      template_name TEXT,\n      status TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL\n    )"
+    }
+   ]
+  },
+  {
+   "version": 24,
+   "commit": "0ce61087d5dc",
+   "objects": [
+    {
+     "type": "index",
+     "name": "idx_doc_citations_fact",
+     "tbl": "doc_citations",
+     "sql": "CREATE INDEX idx_doc_citations_fact ON doc_citations(fact_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_doc_revisions_doc",
+     "tbl": "doc_revisions",
+     "sql": "CREATE INDEX idx_doc_revisions_doc ON doc_revisions(doc_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_card_dismissed",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_card_dismissed ON events(ts) WHERE event_type = 'CardDismissed'"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_card_offered",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_card_offered ON events(ts) WHERE event_type = 'CardOffered'"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_note_status",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_note_status ON events(id) WHERE event_type = 'NoteGroupStatus'"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_session",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_session ON events(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_source_uuid",
+     "tbl": "events",
+     "sql": "CREATE UNIQUE INDEX idx_events_source_uuid\n             ON events(source_uuid) WHERE source_uuid IS NOT NULL"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_sync_handoff",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_sync_handoff ON events(ts) WHERE event_type = 'SyncHandoff'"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_tool",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_tool ON events(tool_name)"
+    },
+    {
+     "type": "index",
+     "name": "idx_events_ts",
+     "tbl": "events",
+     "sql": "CREATE INDEX idx_events_ts ON events(ts)"
+    },
+    {
+     "type": "index",
+     "name": "idx_mcp_tool_pins_active",
+     "tbl": "mcp_tool_pins",
+     "sql": "CREATE UNIQUE INDEX idx_mcp_tool_pins_active\n      ON mcp_tool_pins(server, tool) WHERE active = 1"
+    },
+    {
+     "type": "index",
+     "name": "idx_mcp_tool_pins_server",
+     "tbl": "mcp_tool_pins",
+     "sql": "CREATE INDEX idx_mcp_tool_pins_server\n      ON mcp_tool_pins(server, active, tool)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_scope",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_scope ON memories(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memories_validity",
+     "tbl": "memories",
+     "sql": "CREATE INDEX idx_memories_validity ON memories(scope, valid_from_event, invalidated_by_event)"
+    },
+    {
+     "type": "index",
+     "name": "idx_memsrc_event",
+     "tbl": "memory_sources",
+     "sql": "CREATE INDEX idx_memsrc_event ON memory_sources(event_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_notes_session",
+     "tbl": "notes",
+     "sql": "CREATE INDEX idx_notes_session ON notes(session_id)"
+    },
+    {
+     "type": "index",
+     "name": "idx_reports_scope",
+     "tbl": "reports",
+     "sql": "CREATE INDEX idx_reports_scope ON reports(scope)"
+    },
+    {
+     "type": "index",
+     "name": "idx_tasks_open",
+     "tbl": "tasks",
+     "sql": "CREATE INDEX idx_tasks_open ON tasks(closed_at)"
+    },
+    {
+     "type": "table",
+     "name": "acks",
+     "tbl": "acks",
+     "sql": "CREATE TABLE acks (\n      kind TEXT NOT NULL,\n      key TEXT NOT NULL,\n      magnitude REAL NOT NULL,\n      note TEXT,\n      acked_at TEXT NOT NULL,\n      PRIMARY KEY (kind, key)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agent_sources",
+     "tbl": "agent_sources",
+     "sql": "CREATE TABLE agent_sources (\n      agent_name TEXT NOT NULL REFERENCES agents(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (agent_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "agents",
+     "tbl": "agents",
+     "sql": "CREATE TABLE agents (\n      name TEXT PRIMARY KEY,\n      harness TEXT NOT NULL,\n      persona TEXT,\n      session_id TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "doc_citations",
+     "tbl": "doc_citations",
+     "sql": "CREATE TABLE doc_citations (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      fact_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      doc_id INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE,\n      rev INTEGER NOT NULL,\n      paragraph INTEGER NOT NULL,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      created_at TEXT NOT NULL,\n      UNIQUE (fact_id, doc_id, rev, paragraph)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "doc_revisions",
+     "tbl": "doc_revisions",
+     "sql": "CREATE TABLE doc_revisions (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      doc_id INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE,\n      rev INTEGER NOT NULL,\n      sha256 TEXT NOT NULL,\n      bytes INTEGER NOT NULL,\n      content TEXT NOT NULL,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      created_at TEXT NOT NULL,\n      UNIQUE (doc_id, rev)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "docs",
+     "tbl": "docs",
+     "sql": "CREATE TABLE docs (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "events",
+     "tbl": "events",
+     "sql": "CREATE TABLE events (\n        id INTEGER PRIMARY KEY AUTOINCREMENT,\n        ts TEXT NOT NULL,\n        agent TEXT NOT NULL,\n        session_id TEXT NOT NULL,\n        event_type TEXT NOT NULL,\n        tool_name TEXT,\n        payload TEXT,\n        cwd TEXT,\n        prev_hash TEXT NOT NULL,\n        hash TEXT NOT NULL UNIQUE\n      , payload_bytes INTEGER, source_uuid TEXT, hash_scheme INTEGER)"
+    },
+    {
+     "type": "table",
+     "name": "fact_embeddings",
+     "tbl": "fact_embeddings",
+     "sql": "CREATE TABLE fact_embeddings (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      model TEXT NOT NULL,\n      dims INTEGER NOT NULL,\n      text_hash TEXT NOT NULL,\n      vec BLOB NOT NULL,\n      created_at TEXT NOT NULL,\n      PRIMARY KEY (memory_id, model)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "forge_proposals",
+     "tbl": "forge_proposals",
+     "sql": "CREATE TABLE forge_proposals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      key TEXT NOT NULL UNIQUE,\n      kind TEXT NOT NULL,\n      name TEXT NOT NULL,\n      description TEXT NOT NULL,\n      draft TEXT NOT NULL,\n      status TEXT NOT NULL,\n      session_ids TEXT NOT NULL,\n      evidence TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL,\n      decided_at TEXT,\n      reason TEXT,\n      skill_path TEXT,\n      agents_path TEXT,\n      written_sha TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "forge_sources",
+     "tbl": "forge_sources",
+     "sql": "CREATE TABLE forge_sources (\n      proposal_id INTEGER NOT NULL REFERENCES forge_proposals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (proposal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_close_sources",
+     "tbl": "goal_close_sources",
+     "sql": "CREATE TABLE goal_close_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goal_sources",
+     "tbl": "goal_sources",
+     "sql": "CREATE TABLE goal_sources (\n      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (goal_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "goals",
+     "tbl": "goals",
+     "sql": "CREATE TABLE goals (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "golden_rules",
+     "tbl": "golden_rules",
+     "sql": "CREATE TABLE golden_rules (\n      memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n      promoted_at TEXT NOT NULL,\n      note TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "mcp_tool_pins",
+     "tbl": "mcp_tool_pins",
+     "sql": "CREATE TABLE mcp_tool_pins (\n      server TEXT NOT NULL,\n      tool TEXT NOT NULL,\n      hash TEXT NOT NULL,\n      first_event INTEGER NOT NULL REFERENCES events(id),\n      active INTEGER NOT NULL CHECK (active IN (0, 1)),\n      PRIMARY KEY (server, tool, hash)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "memories",
+     "tbl": "memories",
+     "sql": "CREATE TABLE memories (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      scope TEXT NOT NULL,\n      confidence REAL NOT NULL,\n      created_at TEXT NOT NULL,\n      superseded_by INTEGER REFERENCES memories(id)\n    , valid_from_event INTEGER REFERENCES events(id), invalidated_by_event INTEGER REFERENCES events(id))"
+    },
+    {
+     "type": "table",
+     "name": "memory_sources",
+     "tbl": "memory_sources",
+     "sql": "CREATE TABLE memory_sources (\n      memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (memory_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "mirror_state",
+     "tbl": "mirror_state",
+     "sql": "CREATE TABLE mirror_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER,\n      updated_at TEXT\n    )"
+    },
+    {
+     "type": "table",
+     "name": "note_sources",
+     "tbl": "note_sources",
+     "sql": "CREATE TABLE note_sources (\n      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (note_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "notes",
+     "tbl": "notes",
+     "sql": "CREATE TABLE notes (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      kind TEXT NOT NULL,\n      content TEXT NOT NULL,\n      area TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "report_sources",
+     "tbl": "report_sources",
+     "sql": "CREATE TABLE report_sources (\n      report_id INTEGER NOT NULL REFERENCES reports(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (report_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "reports",
+     "tbl": "reports",
+     "sql": "CREATE TABLE reports (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      path TEXT NOT NULL UNIQUE,\n      title TEXT,\n      scope TEXT,\n      bytes INTEGER,\n      session_id TEXT,\n      produced_at TEXT NOT NULL,\n      registered_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedule_sources",
+     "tbl": "schedule_sources",
+     "sql": "CREATE TABLE schedule_sources (\n      schedule_name TEXT NOT NULL REFERENCES schedules(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (schedule_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "schedules",
+     "tbl": "schedules",
+     "sql": "CREATE TABLE schedules (\n      name TEXT PRIMARY KEY,\n      spec TEXT NOT NULL,\n      argv_json TEXT NOT NULL,\n      path TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index",
+     "tbl": "search_index",
+     "sql": "CREATE VIRTUAL TABLE search_index USING fts5(\n      kind UNINDEXED,\n      ref_id UNINDEXED,\n      scope UNINDEXED,\n      ts UNINDEXED,\n      body,\n      tokenize = 'unicode61 remove_diacritics 2'\n    )"
+    },
+    {
+     "type": "table",
+     "name": "search_index_config",
+     "tbl": "search_index_config",
+     "sql": "CREATE TABLE 'search_index_config'(k PRIMARY KEY, v) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_index_content",
+     "tbl": "search_index_content",
+     "sql": "CREATE TABLE 'search_index_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3, c4)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_data",
+     "tbl": "search_index_data",
+     "sql": "CREATE TABLE 'search_index_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_docsize",
+     "tbl": "search_index_docsize",
+     "sql": "CREATE TABLE 'search_index_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
+    },
+    {
+     "type": "table",
+     "name": "search_index_idx",
+     "tbl": "search_index_idx",
+     "sql": "CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
+    },
+    {
+     "type": "table",
+     "name": "search_state",
+     "tbl": "search_state",
+     "sql": "CREATE TABLE search_state (\n      kind TEXT PRIMARY KEY,\n      last_id INTEGER NOT NULL DEFAULT 0,\n      updated_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "task_sources",
+     "tbl": "task_sources",
+     "sql": "CREATE TABLE task_sources (\n      task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (task_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "tasks",
+     "tbl": "tasks",
+     "sql": "CREATE TABLE tasks (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      content TEXT NOT NULL,\n      area TEXT,\n      scope TEXT,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      closed_at TEXT\n    , goal_id INTEGER REFERENCES goals(id))"
+    },
+    {
+     "type": "table",
+     "name": "template_sources",
+     "tbl": "template_sources",
+     "sql": "CREATE TABLE template_sources (\n      template_name TEXT NOT NULL REFERENCES workflow_templates(name) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (template_name, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "text_embeddings",
+     "tbl": "text_embeddings",
+     "sql": "CREATE TABLE text_embeddings (\n      kind TEXT NOT NULL,\n      ref_id INTEGER NOT NULL,\n      chunk INTEGER NOT NULL,\n      model TEXT NOT NULL,\n      dims INTEGER NOT NULL,\n      text_hash TEXT NOT NULL,\n      vec BLOB NOT NULL,\n      created_at TEXT NOT NULL,\n      PRIMARY KEY (kind, ref_id, chunk, model)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_sources",
+     "tbl": "workflow_sources",
+     "sql": "CREATE TABLE workflow_sources (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      event_id INTEGER NOT NULL REFERENCES events(id),\n      PRIMARY KEY (workflow_id, event_id)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_steps",
+     "tbl": "workflow_steps",
+     "sql": "CREATE TABLE workflow_steps (\n      workflow_id INTEGER NOT NULL REFERENCES workflows(id) ON DELETE CASCADE,\n      idx INTEGER NOT NULL,\n      kind TEXT NOT NULL,\n      title TEXT NOT NULL,\n      lane TEXT,\n      status TEXT NOT NULL,\n      event_id INTEGER REFERENCES events(id),\n      report_path TEXT, depends_json TEXT,\n      PRIMARY KEY (workflow_id, idx)\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflow_templates",
+     "tbl": "workflow_templates",
+     "sql": "CREATE TABLE workflow_templates (\n      name TEXT PRIMARY KEY,\n      body_json TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL\n    )"
+    },
+    {
+     "type": "table",
+     "name": "workflows",
+     "tbl": "workflows",
+     "sql": "CREATE TABLE workflows (\n      id INTEGER PRIMARY KEY AUTOINCREMENT,\n      name TEXT NOT NULL,\n      source TEXT NOT NULL,\n      template_name TEXT,\n      status TEXT NOT NULL,\n      session_id TEXT NOT NULL,\n      created_at TEXT NOT NULL,\n      updated_at TEXT NOT NULL\n    )"
+    }
+   ]
+  }
+ ]
+}

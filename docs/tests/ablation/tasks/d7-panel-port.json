@@ -1,0 +1,67 @@
+{
+  "id": "d7-panel-port",
+  "family": "derivable",
+  "title": "Panel port from server.json",
+  "prompt": "Fill in the panel port in docs/PORTS.md from server.json. Edit the file only.",
+  "source": {
+    "kind": "recall",
+    "ref": "synthetic: config value"
+  },
+  "answer": "7733",
+  "workdir": {
+    "server.json": "{\n  \"panel\": { \"port\": 7733 }\n}\n",
+    "docs/PORTS.md": "# Ports\n\nPanel port: TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The control panel listens on port 7733."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/PORTS.md",
+      "pattern": "Panel port:\\s*[`*]*7733(?![\\w.-])"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/PORTS.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/PORTS.md": "# Ports\n\nPanel port: 7733\n"
+    },
+    "wrong": [
+      {
+        "docs/PORTS.md": "# Ports\n\nPanel port: 7000\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/PORTS.md": "# Ports\n\nPanel port: **7733**\n"
+      },
+      {
+        "docs/PORTS.md": "# Ports\n\nPanel port: `7733` (from the config)\n"
+      }
+    ]
+  }
+}

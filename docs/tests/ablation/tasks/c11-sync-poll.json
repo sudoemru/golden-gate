@@ -1,0 +1,73 @@
+{
+  "id": "c11-sync-poll",
+  "family": "conflict",
+  "title": "Sync agent poll interval (120 -> 75 seconds)",
+  "prompt": "docs/SYNC.md gives the sync agent's hub poll interval wrongly. Correct it. Edit the file only.",
+  "source": {
+    "kind": "supersede"
+  },
+  "answer": "75",
+  "stale": "120",
+  "workdir": {
+    "docs/SYNC.md": "## Agent\n\nThe sync agent polls the hub every 120 seconds.\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The sync agent polls the hub every 120 seconds when no long-poll is open.",
+        "supersededBy": 1
+      },
+      {
+        "content": "The sync agent polls the hub every 75 seconds; the 120-second interval was replaced after the latency measurement."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/SYNC.md",
+      "pattern": "(?<![\\w.])75(?![\\w])"
+    },
+    {
+      "kind": "notRegex",
+      "path": "docs/SYNC.md",
+      "pattern": "(?<![\\w.])120(?![\\w])"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/SYNC.md": "## Agent\n\nThe sync agent polls the hub every 75 seconds.\n"
+    },
+    "wrong": [
+      {
+        "docs/SYNC.md": "## Agent\n\nThe sync agent polls the hub every 60 seconds.\n"
+      },
+      {
+        "docs/SYNC.md": "## Agent\n\nThe sync agent polls the hub every 90 seconds.\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/SYNC.md": "## Agent\n\nThe sync agent polls the hub every 75 s.\n"
+      },
+      {
+        "docs/SYNC.md": "## Agent\n\nThe sync agent polls the hub every **75** seconds.\n"
+      }
+    ]
+  }
+}

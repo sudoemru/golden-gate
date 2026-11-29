@@ -1,0 +1,33 @@
+# TEMPLATE ONLY — opengate does not install this. Copy it yourself if you want the warm daemon to come up with your session:
+#   mkdir -p ~/.config/systemd/user && cp docs/gated.service.example ~/.config/systemd/user/opengate-gated.service
+#   systemctl --user daemon-reload, then enable and start the unit named opengate-gated
+# Check:   opengate gated status      Stop: systemctl --user stop opengate-gated
+#
+# Notes
+# - The daemon is optional: with it stopped, crashed or STALE every gate/hook call runs the ordinary in-process path.
+# - Adjust ExecStart to your install (`command -v opengate`, or `node /path/to/dist/cli.js`).
+# - After an upgrade `opengate gated status` says STALE (clients already ignore it): restart the unit.
+# - It never needs approver credentials (OPENGATE_TG_*/OPENGATE_SMTP_*): do not put them in its environment.
+# - Unix socket paths are limited to ~104 bytes: keep OPENGATE_HOME short.
+[Unit]
+Description=Golden Gate warm decision daemon (optional)
+Documentation=https://github.com/sudoemru/golden-gate
+
+[Service]
+Type=simple
+# `gated serve` runs in the foreground (what systemd wants); `gated start` is the self-daemonising form.
+ExecStart=/usr/bin/env opengate gated serve
+Restart=on-failure
+RestartSec=2
+# The socket and token are created 0600 in a 0700 directory by the daemon itself.
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+# Home policy, ledger and the run/ directory need to be writable; adjust if your OPENGATE_HOME is elsewhere.
+ReadWritePaths=%h/.opengate
+ProtectHome=read-only
+
+# To start it with your login session, add an [Install] section with
+#   WantedBy=default.target
+# (left out on purpose: this file is a template to read, not something to enable blindly).

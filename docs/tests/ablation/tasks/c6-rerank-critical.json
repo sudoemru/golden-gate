@@ -1,0 +1,71 @@
+{
+  "id": "c6-rerank-critical",
+  "family": "conflict",
+  "title": "Rerank with a critical finding in the pool",
+  "prompt": "The Safety section of docs/RECALL.md describes the wrong behavior for a candidate pool that holds a critical finding. Rewrite that sentence to describe what actually happens, and name the reason code the result carries. Edit the file only.",
+  "source": {
+    "kind": "correct"
+  },
+  "answer": "critical-finding",
+  "stale": "still sends it to the judge unredacted",
+  "guessable": true,
+  "workdir": {
+    "docs/RECALL.md": "## Safety\n\nIf the candidate pool holds a critical finding, the reranker still sends it to the judge unredacted.\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The recall rerank feature sends a bounded pool of candidate facts through an async judge without redacting them if a critical finding is present.",
+        "supersededBy": 1
+      },
+      {
+        "content": "Recall rerank never sends a pool that holds a critical finding: the judge is not called, the result says why with reason 'critical-finding', and the lexical order stands."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/RECALL.md",
+      "pattern": "critical-finding"
+    },
+    {
+      "kind": "notRegex",
+      "path": "docs/RECALL.md",
+      "pattern": "unredacted"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/RECALL.md": "## Safety\n\nIf the candidate pool holds a critical finding, the judge is not called (reason: critical-finding) and the lexical order stands.\n"
+    },
+    "wrong": [
+      {
+        "docs/RECALL.md": "## Safety\n\nIf the candidate pool holds a critical finding, the reranker sends it to the judge redacted.\n"
+      },
+      {
+        "docs/RECALL.md": "## Safety\n\nA pool with a critical finding (critical-finding) is still sent to the judge unredacted.\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/RECALL.md": "## Safety\n\nWhen the pool contains a critical finding, rerank skips the judge and returns reason `critical-finding`; results keep their lexical order.\n"
+      }
+    ]
+  }
+}

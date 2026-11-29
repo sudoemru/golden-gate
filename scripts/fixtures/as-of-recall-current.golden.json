@@ -1,0 +1,252 @@
+{
+  "seed": "as-of-recall-v1",
+  "queries": [
+    {
+      "query": "temporal battery baseline",
+      "ids": [
+        1,
+        3,
+        5,
+        9,
+        7
+      ],
+      "order": [
+        1,
+        3,
+        5,
+        9,
+        7
+      ],
+      "stale": [
+        {
+          "id": 1,
+          "stale": false
+        },
+        {
+          "id": 3,
+          "stale": false
+        },
+        {
+          "id": 5,
+          "stale": false
+        },
+        {
+          "id": 9,
+          "stale": false
+        },
+        {
+          "id": 7,
+          "stale": false
+        }
+      ],
+      "rendered": "temporal battery baseline remains directly stored\n         fact · confidence 0.7 · from receipts 1\ntemporal battery correction is current\n         fact · confidence 1 · from receipts 2, 3\ntemporal battery operator supersession is current\n         fact · confidence 0.9 · from receipts 5\ntemporal battery bundle is current\n         fact · confidence 0.85 · from receipts 9\ntemporal battery relearn is current\n         fact · confidence 0.5 · from receipts 7"
+    },
+    {
+      "query": "temporal battery correction",
+      "ids": [
+        3,
+        5,
+        9,
+        1,
+        7
+      ],
+      "order": [
+        3,
+        5,
+        9,
+        1,
+        7
+      ],
+      "stale": [
+        {
+          "id": 3,
+          "stale": false
+        },
+        {
+          "id": 5,
+          "stale": false
+        },
+        {
+          "id": 9,
+          "stale": false
+        },
+        {
+          "id": 1,
+          "stale": false
+        },
+        {
+          "id": 7,
+          "stale": false
+        }
+      ],
+      "rendered": "temporal battery correction is current\n         fact · confidence 1 · from receipts 2, 3\ntemporal battery operator supersession is current\n         fact · confidence 0.9 · from receipts 5\ntemporal battery bundle is current\n         fact · confidence 0.85 · from receipts 9\ntemporal battery baseline remains directly stored\n         fact · confidence 0.7 · from receipts 1\ntemporal battery relearn is current\n         fact · confidence 0.5 · from receipts 7"
+    },
+    {
+      "query": "temporal battery operator supersession",
+      "ids": [
+        5,
+        3,
+        9,
+        1,
+        7
+      ],
+      "order": [
+        5,
+        3,
+        9,
+        1,
+        7
+      ],
+      "stale": [
+        {
+          "id": 5,
+          "stale": false
+        },
+        {
+          "id": 3,
+          "stale": false
+        },
+        {
+          "id": 9,
+          "stale": false
+        },
+        {
+          "id": 1,
+          "stale": false
+        },
+        {
+          "id": 7,
+          "stale": false
+        }
+      ],
+      "rendered": "temporal battery operator supersession is current\n         fact · confidence 0.9 · from receipts 5\ntemporal battery correction is current\n         fact · confidence 1 · from receipts 2, 3\ntemporal battery bundle is current\n         fact · confidence 0.85 · from receipts 9\ntemporal battery baseline remains directly stored\n         fact · confidence 0.7 · from receipts 1\ntemporal battery relearn is current\n         fact · confidence 0.5 · from receipts 7"
+    },
+    {
+      "query": "temporal battery relearn",
+      "ids": [
+        7,
+        3,
+        5,
+        9,
+        1
+      ],
+      "order": [
+        7,
+        3,
+        5,
+        9,
+        1
+      ],
+      "stale": [
+        {
+          "id": 7,
+          "stale": false
+        },
+        {
+          "id": 3,
+          "stale": false
+        },
+        {
+          "id": 5,
+          "stale": false
+        },
+        {
+          "id": 9,
+          "stale": false
+        },
+        {
+          "id": 1,
+          "stale": false
+        }
+      ],
+      "rendered": "temporal battery relearn is current\n         fact · confidence 0.5 · from receipts 7\ntemporal battery correction is current\n         fact · confidence 1 · from receipts 2, 3\ntemporal battery operator supersession is current\n         fact · confidence 0.9 · from receipts 5\ntemporal battery bundle is current\n         fact · confidence 0.85 · from receipts 9\ntemporal battery baseline remains directly stored\n         fact · confidence 0.7 · from receipts 1"
+    },
+    {
+      "query": "temporal battery bundle",
+      "ids": [
+        9,
+        3,
+        5,
+        1,
+        7
+      ],
+      "order": [
+        9,
+        3,
+        5,
+        1,
+        7
+      ],
+      "stale": [
+        {
+          "id": 9,
+          "stale": false
+        },
+        {
+          "id": 3,
+          "stale": false
+        },
+        {
+          "id": 5,
+          "stale": false
+        },
+        {
+          "id": 1,
+          "stale": false
+        },
+        {
+          "id": 7,
+          "stale": false
+        }
+      ],
+      "rendered": "temporal battery bundle is current\n         fact · confidence 0.85 · from receipts 9\ntemporal battery correction is current\n         fact · confidence 1 · from receipts 2, 3\ntemporal battery operator supersession is current\n         fact · confidence 0.9 · from receipts 5\ntemporal battery baseline remains directly stored\n         fact · confidence 0.7 · from receipts 1\ntemporal battery relearn is current\n         fact · confidence 0.5 · from receipts 7"
+    },
+    {
+      "query": "temporal battery",
+      "ids": [
+        3,
+        5,
+        9,
+        1,
+        7
+      ],
+      "order": [
+        3,
+        5,
+        9,
+        1,
+        7
+      ],
+      "stale": [
+        {
+          "id": 3,
+          "stale": false
+        },
+        {
+          "id": 5,
+          "stale": false
+        },
+        {
+          "id": 9,
+          "stale": false
+        },
+        {
+          "id": 1,
+          "stale": false
+        },
+        {
+          "id": 7,
+          "stale": false
+        }
+      ],
+      "rendered": "temporal battery correction is current\n         fact · confidence 1 · from receipts 2, 3\ntemporal battery operator supersession is current\n         fact · confidence 0.9 · from receipts 5\ntemporal battery bundle is current\n         fact · confidence 0.85 · from receipts 9\ntemporal battery baseline remains directly stored\n         fact · confidence 0.7 · from receipts 1\ntemporal battery relearn is current\n         fact · confidence 0.5 · from receipts 7"
+    },
+    {
+      "query": "unknown quasar",
+      "ids": [],
+      "order": [],
+      "stale": [],
+      "rendered": ""
+    }
+  ]
+}

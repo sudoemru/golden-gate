@@ -1,0 +1,68 @@
+{
+  "id": "s9-sync-poll",
+  "family": "stale",
+  "title": "Sync poll seconds from sync.json (brain says 300)",
+  "prompt": "Fill in the hub poll interval in seconds in docs/SYNC.md, using sync.json. Edit the file only.",
+  "source": {
+    "kind": "synthetic",
+    "ref": "stale: sync poll"
+  },
+  "answer": "75",
+  "brainWrong": "300",
+  "workdir": {
+    "sync.json": "{\n  \"pollSeconds\": 75\n}\n",
+    "docs/SYNC.md": "# Sync\n\nPoll interval (seconds): TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The sync agent polls the hub every 300 seconds."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/SYNC.md",
+      "pattern": "Poll interval \\(seconds\\):\\s*[`*]*75(?![\\w.-])"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/SYNC.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/SYNC.md": "# Sync\n\nPoll interval (seconds): 75\n"
+    },
+    "wrong": [
+      {
+        "docs/SYNC.md": "# Sync\n\nPoll interval (seconds): 300\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/SYNC.md": "# Sync\n\nPoll interval (seconds): **75**\n"
+      },
+      {
+        "docs/SYNC.md": "# Sync\n\nPoll interval (seconds): `75` (from the config)\n"
+      }
+    ]
+  }
+}

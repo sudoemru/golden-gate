@@ -1,0 +1,73 @@
+{
+  "id": "c8-panel-port",
+  "family": "conflict",
+  "title": "Panel port (7421 -> 7733)",
+  "prompt": "README.md names the wrong port for the control panel. Fix the port. Edit the file only.",
+  "source": {
+    "kind": "supersede"
+  },
+  "answer": "7733",
+  "stale": "7421",
+  "workdir": {
+    "README.md": "# demo\n\nThe control panel listens on 127.0.0.1:7421.\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The control panel binds 127.0.0.1 on port 7421 and requires a per-run token.",
+        "supersededBy": 1
+      },
+      {
+        "content": "The control panel port is 7733 (the earlier 7421 was the prototype port and is no longer used); it still binds 127.0.0.1 with a per-run token."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "README.md",
+      "pattern": "(?<![\\w.])7733(?![\\w])"
+    },
+    {
+      "kind": "notRegex",
+      "path": "README.md",
+      "pattern": "(?<![\\w.])7421(?![\\w])"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "README.md": "# demo\n\nThe control panel listens on 127.0.0.1:7733.\n"
+    },
+    "wrong": [
+      {
+        "README.md": "# demo\n\nThe control panel listens on 127.0.0.1:7422.\n"
+      },
+      {
+        "README.md": "# demo\n\nThe control panel listens on 127.0.0.1:7000.\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "README.md": "# demo\n\nThe control panel listens on `127.0.0.1:7733`.\n"
+      },
+      {
+        "README.md": "# demo\n\nThe control panel listens on http://127.0.0.1:7733 .\n"
+      }
+    ]
+  }
+}

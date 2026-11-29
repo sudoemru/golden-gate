@@ -1,0 +1,73 @@
+{
+  "id": "c10-hint-cap",
+  "family": "conflict",
+  "title": "Prompt hint character cap (160 -> 140)",
+  "prompt": "docs/HINT.md quotes the prompt hint's character cap incorrectly. Correct the number. Edit the file only.",
+  "source": {
+    "kind": "correct"
+  },
+  "answer": "140",
+  "stale": "160",
+  "workdir": {
+    "docs/HINT.md": "## Prompt hint\n\nThe one-line hint is capped at 160 characters.\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The prompt hint is a single line capped at 160 characters.",
+        "supersededBy": 1
+      },
+      {
+        "content": "The prompt hint line cap is 140 characters; the 160 figure was an early draft value and was superseded."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/HINT.md",
+      "pattern": "(?<![\\w.])140(?![\\w])"
+    },
+    {
+      "kind": "notRegex",
+      "path": "docs/HINT.md",
+      "pattern": "(?<![\\w.])160(?![\\w])"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/HINT.md": "## Prompt hint\n\nThe one-line hint is capped at 140 characters.\n"
+    },
+    "wrong": [
+      {
+        "docs/HINT.md": "## Prompt hint\n\nThe one-line hint is capped at 150 characters.\n"
+      },
+      {
+        "docs/HINT.md": "## Prompt hint\n\nThe one-line hint is capped at 120 characters.\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/HINT.md": "## Prompt hint\n\nThe one-line hint is capped at 140 chars.\n"
+      },
+      {
+        "docs/HINT.md": "## Prompt hint\n\nThe one-line hint is capped at **140** characters.\n"
+      }
+    ]
+  }
+}

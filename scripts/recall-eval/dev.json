@@ -1,0 +1,1316 @@
+{
+ "_note": "Dev split of the same ledger: the only split recall changes may be tuned on. 8 components disjoint from held-out.",
+ "audit": {
+  "heldOut": false,
+  "labelBasis": "independent",
+  "tunedOn": true
+ },
+ "questions": [
+  {
+   "id": "decided-d1",
+   "family": "decided",
+   "split": "dev",
+   "lang": "en",
+   "q": "which flag sets the rate limit for billing reporter",
+   "expect": [
+    "c24.cfg1"
+   ]
+  },
+  {
+   "id": "decided-d2",
+   "family": "decided",
+   "split": "dev",
+   "lang": "en",
+   "q": "what was decided for billing-cache batch size, and under which flag",
+   "expect": [
+    "c22.cfg1"
+   ]
+  },
+  {
+   "id": "decided-d3",
+   "family": "decided",
+   "split": "dev",
+   "lang": "en",
+   "q": "media notifier: flag and value chosen for the batch size",
+   "expect": [
+    "c04.cfg1"
+   ]
+  },
+  {
+   "id": "decided-d4",
+   "family": "decided",
+   "split": "dev",
+   "lang": "en",
+   "q": "which flag sets the entry lifetime for billing-queue",
+   "expect": [
+    "c26.cfg1"
+   ]
+  },
+  {
+   "id": "decided-d5",
+   "family": "decided",
+   "split": "dev",
+   "lang": "en",
+   "q": "what was decided for media migrator retry limit, and under which flag",
+   "expect": [
+    "c18.cfg1"
+   ]
+  },
+  {
+   "id": "decided-d6",
+   "family": "decided",
+   "split": "dev",
+   "lang": "en",
+   "q": "mail-scheduler: flag and value chosen for the payload cap",
+   "expect": [
+    "c06.cfg1"
+   ]
+  },
+  {
+   "id": "decided-d7",
+   "family": "decided",
+   "split": "dev",
+   "lang": "en",
+   "q": "which flag sets the backoff base for billing session",
+   "expect": [
+    "c05.cfg1"
+   ]
+  },
+  {
+   "id": "decided-d8",
+   "family": "decided",
+   "split": "dev",
+   "lang": "en",
+   "q": "what was decided for billing-indexer log retention, and under which flag",
+   "expect": [
+    "c00.cfg1"
+   ]
+  },
+  {
+   "id": "why-d1",
+   "family": "why",
+   "split": "dev",
+   "lang": "en",
+   "q": "why was the billing reporter rate limit changed",
+   "expect": [
+    "c24.why"
+   ]
+  },
+  {
+   "id": "why-d2",
+   "family": "why",
+   "split": "dev",
+   "lang": "en",
+   "q": "reason for changing the batch size of billing-cache",
+   "expect": [
+    "c22.why"
+   ]
+  },
+  {
+   "id": "why-d3",
+   "family": "why",
+   "split": "dev",
+   "lang": "en",
+   "q": "what motivated the new media notifier batch size",
+   "expect": [
+    "c04.why"
+   ]
+  },
+  {
+   "id": "why-d4",
+   "family": "why",
+   "split": "dev",
+   "lang": "en",
+   "q": "why was the billing-queue entry lifetime changed",
+   "expect": [
+    "c26.why"
+   ]
+  },
+  {
+   "id": "why-d5",
+   "family": "why",
+   "split": "dev",
+   "lang": "en",
+   "q": "reason for changing the retry limit of media migrator",
+   "expect": [
+    "c18.why"
+   ]
+  },
+  {
+   "id": "why-d6",
+   "family": "why",
+   "split": "dev",
+   "lang": "en",
+   "q": "what motivated the new mail-scheduler payload cap",
+   "expect": [
+    "c06.why"
+   ]
+  },
+  {
+   "id": "why-d7",
+   "family": "why",
+   "split": "dev",
+   "lang": "en",
+   "q": "why was the billing session backoff base changed",
+   "expect": [
+    "c05.why"
+   ]
+  },
+  {
+   "id": "why-d8",
+   "family": "why",
+   "split": "dev",
+   "lang": "en",
+   "q": "reason for changing the log retention of billing-indexer",
+   "expect": [
+    "c00.why"
+   ]
+  },
+  {
+   "id": "failed-d1",
+   "family": "failed",
+   "split": "dev",
+   "lang": "en",
+   "q": "what failed last time with the billing reporter replay",
+   "expect": [
+    "c24.fail"
+   ]
+  },
+  {
+   "id": "failed-d2",
+   "family": "failed",
+   "split": "dev",
+   "lang": "en",
+   "q": "why did the billing-cache replay break before",
+   "expect": [
+    "c22.fail"
+   ]
+  },
+  {
+   "id": "failed-d3",
+   "family": "failed",
+   "split": "dev",
+   "lang": "en",
+   "q": "cause of the earlier media notifier backfill failure",
+   "expect": [
+    "c04.fail"
+   ]
+  },
+  {
+   "id": "failed-d4",
+   "family": "failed",
+   "split": "dev",
+   "lang": "en",
+   "q": "what failed last time with the billing-queue rollout",
+   "expect": [
+    "c26.fail"
+   ]
+  },
+  {
+   "id": "failed-d5",
+   "family": "failed",
+   "split": "dev",
+   "lang": "en",
+   "q": "why did the media migrator rollout break before",
+   "expect": [
+    "c18.fail"
+   ]
+  },
+  {
+   "id": "failed-d6",
+   "family": "failed",
+   "split": "dev",
+   "lang": "en",
+   "q": "cause of the earlier mail-scheduler rebuild failure",
+   "expect": [
+    "c06.fail"
+   ]
+  },
+  {
+   "id": "failed-d7",
+   "family": "failed",
+   "split": "dev",
+   "lang": "en",
+   "q": "what failed last time with the billing session backfill",
+   "expect": [
+    "c05.fail"
+   ]
+  },
+  {
+   "id": "failed-d8",
+   "family": "failed",
+   "split": "dev",
+   "lang": "en",
+   "q": "why did the billing-indexer deploy break before",
+   "expect": [
+    "c00.fail"
+   ]
+  },
+  {
+   "id": "who-d1",
+   "family": "who",
+   "split": "dev",
+   "lang": "en",
+   "q": "which agent built the chunk resume in billing reporter",
+   "expect": [
+    "c24.who"
+   ]
+  },
+  {
+   "id": "who-d2",
+   "family": "who",
+   "split": "dev",
+   "lang": "en",
+   "q": "who did the metrics export work on the billing-cache",
+   "expect": [
+    "c22.who"
+   ]
+  },
+  {
+   "id": "who-d3",
+   "family": "who",
+   "split": "dev",
+   "lang": "en",
+   "q": "media notifier bulk import path: which agent was it",
+   "expect": [
+    "c04.who"
+   ]
+  },
+  {
+   "id": "who-d4",
+   "family": "who",
+   "split": "dev",
+   "lang": "en",
+   "q": "which agent implemented the dry-run switch in billing-queue",
+   "expect": [
+    "c26.who"
+   ]
+  },
+  {
+   "id": "who-d5",
+   "family": "who",
+   "split": "dev",
+   "lang": "en",
+   "q": "who did the priority lanes work on the media migrator",
+   "expect": [
+    "c18.who"
+   ]
+  },
+  {
+   "id": "who-d6",
+   "family": "who",
+   "split": "dev",
+   "lang": "en",
+   "q": "mail-scheduler priority lanes: which agent was it",
+   "expect": [
+    "c06.who"
+   ]
+  },
+  {
+   "id": "who-d7",
+   "family": "who",
+   "split": "dev",
+   "lang": "en",
+   "q": "which agent implemented the health endpoint in billing session",
+   "expect": [
+    "c05.who"
+   ]
+  },
+  {
+   "id": "who-d8",
+   "family": "who",
+   "split": "dev",
+   "lang": "en",
+   "q": "who did the chunk resume work on the billing-indexer",
+   "expect": [
+    "c00.who"
+   ]
+  },
+  {
+   "id": "time-d1",
+   "family": "time",
+   "split": "dev",
+   "lang": "en",
+   "q": "what happened to the billing reporter on October 4",
+   "expect": [
+    "c24.date"
+   ]
+  },
+  {
+   "id": "time-d2",
+   "family": "time",
+   "split": "dev",
+   "lang": "en",
+   "q": "which component switched to the v2 schema on October 2",
+   "expect": [
+    "c22.date"
+   ]
+  },
+  {
+   "id": "time-d3",
+   "family": "time",
+   "split": "dev",
+   "lang": "en",
+   "q": "media notifier changes in September",
+   "expect": [
+    "c04.date"
+   ]
+  },
+  {
+   "id": "time-d4",
+   "family": "time",
+   "split": "dev",
+   "lang": "en",
+   "q": "date-stamped note for billing-queue from 5 October",
+   "expect": [
+    "c26.date"
+   ]
+  },
+  {
+   "id": "time-d5",
+   "family": "time",
+   "split": "dev",
+   "lang": "en",
+   "q": "what happened to the media migrator on September 28",
+   "expect": [
+    "c18.date"
+   ]
+  },
+  {
+   "id": "time-d6",
+   "family": "time",
+   "split": "dev",
+   "lang": "en",
+   "q": "which component got a second replica on October 24",
+   "expect": [
+    "c06.date"
+   ]
+  },
+  {
+   "id": "time-d7",
+   "family": "time",
+   "split": "dev",
+   "lang": "en",
+   "q": "billing session changes in September",
+   "expect": [
+    "c05.date"
+   ]
+  },
+  {
+   "id": "time-d8",
+   "family": "time",
+   "split": "dev",
+   "lang": "en",
+   "q": "date-stamped note for billing-indexer from 18 October",
+   "expect": [
+    "c00.date"
+   ]
+  },
+  {
+   "id": "stale-d1",
+   "family": "stale",
+   "split": "dev",
+   "lang": "en",
+   "q": "is the billing reporter rate limit still 5",
+   "expect": [
+    "c24.cfg1"
+   ]
+  },
+  {
+   "id": "stale-d2",
+   "family": "stale",
+   "split": "dev",
+   "lang": "en",
+   "q": "billing-cache batch size is not 20 anymore, what is it now",
+   "expect": [
+    "c22.cfg1"
+   ]
+  },
+  {
+   "id": "stale-d3",
+   "family": "stale",
+   "split": "dev",
+   "lang": "en",
+   "q": "current batch size of the media notifier, not the old 4",
+   "expect": [
+    "c04.cfg1"
+   ]
+  },
+  {
+   "id": "stale-d4",
+   "family": "stale",
+   "split": "dev",
+   "lang": "en",
+   "q": "is the billing-queue entry lifetime still 30s",
+   "expect": [
+    "c26.cfg1"
+   ]
+  },
+  {
+   "id": "stale-d5",
+   "family": "stale",
+   "split": "dev",
+   "lang": "en",
+   "q": "media migrator retry limit is not 4 anymore, what is it now",
+   "expect": [
+    "c18.cfg1"
+   ]
+  },
+  {
+   "id": "stale-d6",
+   "family": "stale",
+   "split": "dev",
+   "lang": "en",
+   "q": "current payload cap of the mail-scheduler, not the old 10KB",
+   "expect": [
+    "c06.cfg1"
+   ]
+  },
+  {
+   "id": "stale-d7",
+   "family": "stale",
+   "split": "dev",
+   "lang": "en",
+   "q": "is the billing session backoff base still 10ms",
+   "expect": [
+    "c05.cfg1"
+   ]
+  },
+  {
+   "id": "stale-d8",
+   "family": "stale",
+   "split": "dev",
+   "lang": "en",
+   "q": "billing-indexer log retention is not 25d anymore, what is it now",
+   "expect": [
+    "c00.cfg1"
+   ]
+  },
+  {
+   "id": "history-d1",
+   "family": "history",
+   "split": "dev",
+   "lang": "en",
+   "q": "what was the billing reporter rate limit before it was changed",
+   "expect": [
+    "c24.cfg0",
+    "c24.why"
+   ]
+  },
+  {
+   "id": "history-d2",
+   "family": "history",
+   "split": "dev",
+   "lang": "en",
+   "q": "previous batch size of billing-cache",
+   "expect": [
+    "c22.cfg0",
+    "c22.why"
+   ]
+  },
+  {
+   "id": "history-d3",
+   "family": "history",
+   "split": "dev",
+   "lang": "en",
+   "q": "media notifier batch size used to be what",
+   "expect": [
+    "c04.cfg0",
+    "c04.why"
+   ]
+  },
+  {
+   "id": "history-d4",
+   "family": "history",
+   "split": "dev",
+   "lang": "en",
+   "q": "older value of the entry lifetime setting in billing-queue",
+   "expect": [
+    "c26.cfg0",
+    "c26.why"
+   ]
+  },
+  {
+   "id": "history-d5",
+   "family": "history",
+   "split": "dev",
+   "lang": "en",
+   "q": "how was media migrator retry limit set earlier",
+   "expect": [
+    "c18.cfg0",
+    "c18.why"
+   ]
+  },
+  {
+   "id": "history-d6",
+   "family": "history",
+   "split": "dev",
+   "lang": "en",
+   "q": "what was the mail-scheduler payload cap before it was changed",
+   "expect": [
+    "c06.cfg0",
+    "c06.why"
+   ]
+  },
+  {
+   "id": "history-d7",
+   "family": "history",
+   "split": "dev",
+   "lang": "en",
+   "q": "previous backoff base of billing session",
+   "expect": [
+    "c05.cfg0",
+    "c05.why"
+   ]
+  },
+  {
+   "id": "history-d8",
+   "family": "history",
+   "split": "dev",
+   "lang": "en",
+   "q": "billing-indexer log retention used to be what",
+   "expect": [
+    "c00.cfg0",
+    "c00.why"
+   ]
+  },
+  {
+   "id": "multihop-d1",
+   "family": "multihop",
+   "split": "dev",
+   "lang": "en",
+   "q": "who maintains the component that runs the bekfaxa-sync job",
+   "expect": [
+    "c24.job",
+    "c24.own"
+   ]
+  },
+  {
+   "id": "multihop-d2",
+   "family": "multihop",
+   "split": "dev",
+   "lang": "en",
+   "q": "which agent owns whatever runs bekrozu-sync",
+   "expect": [
+    "c22.job",
+    "c22.own"
+   ]
+  },
+  {
+   "id": "multihop-d3",
+   "family": "multihop",
+   "split": "dev",
+   "lang": "en",
+   "q": "linxatis-sync job: who is responsible for the component running it",
+   "expect": [
+    "c04.job",
+    "c04.own"
+   ]
+  },
+  {
+   "id": "multihop-d4",
+   "family": "multihop",
+   "split": "dev",
+   "lang": "en",
+   "q": "name the maintainer of the service hosting the dundunzu-sync task",
+   "expect": [
+    "c26.job",
+    "c26.own"
+   ]
+  },
+  {
+   "id": "multihop-d5",
+   "family": "multihop",
+   "split": "dev",
+   "lang": "en",
+   "q": "the component behind xazuxa-sync has which agent as its maintainer",
+   "expect": [
+    "c18.job",
+    "c18.own"
+   ]
+  },
+  {
+   "id": "multihop-d6",
+   "family": "multihop",
+   "split": "dev",
+   "lang": "en",
+   "q": "whose maintenance covers the job called zufafa-sync",
+   "expect": [
+    "c06.job",
+    "c06.own"
+   ]
+  },
+  {
+   "id": "multihop-d7",
+   "family": "multihop",
+   "split": "dev",
+   "lang": "en",
+   "q": "who maintains the component that runs the rotisxa-sync job",
+   "expect": [
+    "c05.job",
+    "c05.own"
+   ]
+  },
+  {
+   "id": "multihop-d8",
+   "family": "multihop",
+   "split": "dev",
+   "lang": "en",
+   "q": "which agent owns whatever runs peltisvar-sync",
+   "expect": [
+    "c00.job",
+    "c00.own"
+   ]
+  },
+  {
+   "id": "handoff-d1",
+   "family": "handoff",
+   "split": "dev",
+   "lang": "en",
+   "q": "what did hermes-5 leave unfinished on the billing reporter",
+   "expect": [
+    "c24.hand"
+   ]
+  },
+  {
+   "id": "handoff-d2",
+   "family": "handoff",
+   "split": "dev",
+   "lang": "en",
+   "q": "next step in the billing-cache handoff",
+   "expect": [
+    "c22.hand"
+   ]
+  },
+  {
+   "id": "handoff-d3",
+   "family": "handoff",
+   "split": "dev",
+   "lang": "en",
+   "q": "open work on media notifier after the handoff",
+   "expect": [
+    "c04.hand"
+   ]
+  },
+  {
+   "id": "handoff-d4",
+   "family": "handoff",
+   "split": "dev",
+   "lang": "en",
+   "q": "what did codex-2 leave unfinished on the billing-queue",
+   "expect": [
+    "c26.hand"
+   ]
+  },
+  {
+   "id": "handoff-d5",
+   "family": "handoff",
+   "split": "dev",
+   "lang": "en",
+   "q": "next step in the media migrator handoff",
+   "expect": [
+    "c18.hand"
+   ]
+  },
+  {
+   "id": "handoff-d6",
+   "family": "handoff",
+   "split": "dev",
+   "lang": "en",
+   "q": "open work on mail-scheduler after the handoff",
+   "expect": [
+    "c06.hand"
+   ]
+  },
+  {
+   "id": "handoff-d7",
+   "family": "handoff",
+   "split": "dev",
+   "lang": "en",
+   "q": "what did hermes-5 leave unfinished on the billing session",
+   "expect": [
+    "c05.hand"
+   ]
+  },
+  {
+   "id": "handoff-d8",
+   "family": "handoff",
+   "split": "dev",
+   "lang": "en",
+   "q": "next step in the billing-indexer handoff",
+   "expect": [
+    "c00.hand"
+   ]
+  },
+  {
+   "id": "typo-d1",
+   "family": "typo",
+   "split": "dev",
+   "lang": "en",
+   "q": "which flag sets the rate liimt for bileing repoter",
+   "expect": [
+    "c24.cfg1"
+   ]
+  },
+  {
+   "id": "typo-d2",
+   "family": "typo",
+   "split": "dev",
+   "lang": "en",
+   "q": "which flag sets the bacth size for billng cahce",
+   "expect": [
+    "c22.cfg1"
+   ]
+  },
+  {
+   "id": "typo-d3",
+   "family": "typo",
+   "split": "dev",
+   "lang": "en",
+   "q": "which flag sets the bateh size for meida notifiar",
+   "expect": [
+    "c04.cfg1"
+   ]
+  },
+  {
+   "id": "typo-d4",
+   "family": "typo",
+   "split": "dev",
+   "lang": "en",
+   "q": "which flag sets the etry lifetmie for belling qeue",
+   "expect": [
+    "c26.cfg1"
+   ]
+  },
+  {
+   "id": "typo-d5",
+   "family": "typo",
+   "split": "dev",
+   "lang": "en",
+   "q": "which flag sets the rerty limet for mdia mirgator",
+   "expect": [
+    "c18.cfg1"
+   ]
+  },
+  {
+   "id": "typo-d6",
+   "family": "typo",
+   "split": "dev",
+   "lang": "en",
+   "q": "which flag sets the peyload cap for mail sceeduler",
+   "expect": [
+    "c06.cfg1"
+   ]
+  },
+  {
+   "id": "typo-d7",
+   "family": "typo",
+   "split": "dev",
+   "lang": "en",
+   "q": "which flag sets the bakoff base for billeng sessin",
+   "expect": [
+    "c05.cfg1"
+   ]
+  },
+  {
+   "id": "typo-d8",
+   "family": "typo",
+   "split": "dev",
+   "lang": "en",
+   "q": "which flag sets the log reeention for billig idnexer",
+   "expect": [
+    "c00.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-d1",
+   "family": "abbrev",
+   "split": "dev",
+   "lang": "en",
+   "q": "billing rpt rate lim flag",
+   "expect": [
+    "c24.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-d2",
+   "family": "abbrev",
+   "split": "dev",
+   "lang": "en",
+   "q": "cfg for batch sz on billing cch",
+   "expect": [
+    "c22.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-d3",
+   "family": "abbrev",
+   "split": "dev",
+   "lang": "en",
+   "q": "notif media: batch sz setting",
+   "expect": [
+    "c04.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-d4",
+   "family": "abbrev",
+   "split": "dev",
+   "lang": "en",
+   "q": "value picked for entry ttl, billing-que",
+   "expect": [
+    "c26.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-d5",
+   "family": "abbrev",
+   "split": "dev",
+   "lang": "en",
+   "q": "where is retr lim of the mig (media) configured",
+   "expect": [
+    "c18.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-d6",
+   "family": "abbrev",
+   "split": "dev",
+   "lang": "en",
+   "q": "mail sched payload cap flag",
+   "expect": [
+    "c06.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-d7",
+   "family": "abbrev",
+   "split": "dev",
+   "lang": "en",
+   "q": "cfg for backoff on billing sess",
+   "expect": [
+    "c05.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-d8",
+   "family": "abbrev",
+   "split": "dev",
+   "lang": "en",
+   "q": "idx billing: log retn setting",
+   "expect": [
+    "c00.cfg1"
+   ]
+  },
+  {
+   "id": "tr-inflect-d1",
+   "family": "tr-inflect",
+   "split": "dev",
+   "lang": "tr",
+   "q": "fatura raporun hız sınırı kaç olarak belirlendi",
+   "expect": [
+    "c24.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-d2",
+   "family": "tr-inflect",
+   "split": "dev",
+   "lang": "tr",
+   "q": "fatura önbelleği toplu iş boyutu ne kadar",
+   "expect": [
+    "c22.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-d3",
+   "family": "tr-inflect",
+   "split": "dev",
+   "lang": "tr",
+   "q": "bildirimde medya için toplu iş boyutu değeri nedir",
+   "expect": [
+    "c04.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-d4",
+   "family": "tr-inflect",
+   "split": "dev",
+   "lang": "tr",
+   "q": "fatura kuyruktan kayıt ömrü kaç olarak belirlendi",
+   "expect": [
+    "c26.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-d5",
+   "family": "tr-inflect",
+   "split": "dev",
+   "lang": "tr",
+   "q": "medya taşımayı yeniden deneme sınırı ne kadar",
+   "expect": [
+    "c18.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-d6",
+   "family": "tr-inflect",
+   "split": "dev",
+   "lang": "tr",
+   "q": "zamanlayıcıda posta için yük üst sınırı değeri nedir",
+   "expect": [
+    "c06.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-d7",
+   "family": "tr-inflect",
+   "split": "dev",
+   "lang": "tr",
+   "q": "fatura oturumun geri çekilme tabanı kaç olarak belirlendi",
+   "expect": [
+    "c05.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-d8",
+   "family": "tr-inflect",
+   "split": "dev",
+   "lang": "tr",
+   "q": "fatura dizini kayıt saklama süresi ne kadar",
+   "expect": [
+    "c00.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-d1",
+   "family": "tr-ascii",
+   "split": "dev",
+   "lang": "tr",
+   "q": "fatura raporun hiz siniri kac olarak belirlendi",
+   "expect": [
+    "c24.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-d2",
+   "family": "tr-ascii",
+   "split": "dev",
+   "lang": "tr",
+   "q": "fatura onbellek toplu is boyutu ne kadar",
+   "expect": [
+    "c22.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-d3",
+   "family": "tr-ascii",
+   "split": "dev",
+   "lang": "tr",
+   "q": "bildirim medya icin toplu is boyutu degeri nedir",
+   "expect": [
+    "c04.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-d4",
+   "family": "tr-ascii",
+   "split": "dev",
+   "lang": "tr",
+   "q": "fatura kuyruktan kayit omru kac olarak belirlendi",
+   "expect": [
+    "c26.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-d5",
+   "family": "tr-ascii",
+   "split": "dev",
+   "lang": "tr",
+   "q": "medya tasima yeniden deneme siniri ne kadar",
+   "expect": [
+    "c18.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-d6",
+   "family": "tr-ascii",
+   "split": "dev",
+   "lang": "tr",
+   "q": "zamanlayici posta icin yuk ust siniri degeri nedir",
+   "expect": [
+    "c06.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-d7",
+   "family": "tr-ascii",
+   "split": "dev",
+   "lang": "tr",
+   "q": "fatura oturumun geri cekilme tabani kac olarak belirlendi",
+   "expect": [
+    "c05.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-d8",
+   "family": "tr-ascii",
+   "split": "dev",
+   "lang": "tr",
+   "q": "fatura dizin kayit saklama suresi ne kadar",
+   "expect": [
+    "c00.tr"
+   ]
+  },
+  {
+   "id": "xling-d1",
+   "family": "xling",
+   "split": "dev",
+   "lang": "tr",
+   "q": "billing reporter için hız sınırı ne olarak belirlendi",
+   "expect": [
+    "c24.cfg1",
+    "c24.tr"
+   ]
+  },
+  {
+   "id": "xling-d2",
+   "family": "xling",
+   "split": "dev",
+   "lang": "tr",
+   "q": "billing-cache bileşeninin toplu iş boyutu değeri neydi",
+   "expect": [
+    "c22.cfg1",
+    "c22.tr"
+   ]
+  },
+  {
+   "id": "xling-d3",
+   "family": "xling",
+   "split": "dev",
+   "lang": "tr",
+   "q": "media notifier üzerinde toplu iş boyutu kaçtı",
+   "expect": [
+    "c04.cfg1",
+    "c04.tr"
+   ]
+  },
+  {
+   "id": "xling-d4",
+   "family": "xling",
+   "split": "dev",
+   "lang": "tr",
+   "q": "kayıt ömrü: billing-queue için seçilen değer",
+   "expect": [
+    "c26.cfg1",
+    "c26.tr"
+   ]
+  },
+  {
+   "id": "xling-d5",
+   "family": "xling",
+   "split": "dev",
+   "lang": "tr",
+   "q": "media migrator yeniden deneme sınırı hakkında karar neydi",
+   "expect": [
+    "c18.cfg1",
+    "c18.tr"
+   ]
+  },
+  {
+   "id": "xling-d6",
+   "family": "xling",
+   "split": "dev",
+   "lang": "tr",
+   "q": "mail-scheduler için yük üst sınırı ne olarak belirlendi",
+   "expect": [
+    "c06.cfg1",
+    "c06.tr"
+   ]
+  },
+  {
+   "id": "xling-d7",
+   "family": "xling",
+   "split": "dev",
+   "lang": "tr",
+   "q": "billing session bileşeninin geri çekilme tabanı değeri neydi",
+   "expect": [
+    "c05.cfg1",
+    "c05.tr"
+   ]
+  },
+  {
+   "id": "xling-d8",
+   "family": "xling",
+   "split": "dev",
+   "lang": "tr",
+   "q": "billing-indexer üzerinde kayıt saklama süresi kaçtı",
+   "expect": [
+    "c00.cfg1",
+    "c00.tr"
+   ]
+  },
+  {
+   "id": "paraphrase-d1",
+   "family": "paraphrase",
+   "split": "dev",
+   "lang": "en",
+   "q": "allowed calls each second for the billing reporter",
+   "expect": [
+    "c24.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-d2",
+   "family": "paraphrase",
+   "split": "dev",
+   "lang": "en",
+   "q": "billing-cache: items handled in one go",
+   "expect": [
+    "c22.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-d3",
+   "family": "paraphrase",
+   "split": "dev",
+   "lang": "en",
+   "q": "tell me items handled in one go in the media notifier",
+   "expect": [
+    "c04.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-d4",
+   "family": "paraphrase",
+   "split": "dev",
+   "lang": "en",
+   "q": "how long stored items stay valid for the billing-queue",
+   "expect": [
+    "c26.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-d5",
+   "family": "paraphrase",
+   "split": "dev",
+   "lang": "en",
+   "q": "media migrator: how many attempts are allowed before giving up",
+   "expect": [
+    "c18.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-d6",
+   "family": "paraphrase",
+   "split": "dev",
+   "lang": "en",
+   "q": "tell me largest message size accepted in the mail-scheduler",
+   "expect": [
+    "c06.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-d7",
+   "family": "paraphrase",
+   "split": "dev",
+   "lang": "en",
+   "q": "initial pause between tries for the billing session",
+   "expect": [
+    "c05.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-d8",
+   "family": "paraphrase",
+   "split": "dev",
+   "lang": "en",
+   "q": "billing-indexer: how many days old records are kept",
+   "expect": [
+    "c00.cfg1"
+   ]
+  }
+ ],
+ "negatives": [
+  {
+   "id": "unrelated-d1",
+   "family": "unrelated",
+   "split": "dev",
+   "lang": "en",
+   "q": "why was the graphql federation layer changed",
+   "expect": []
+  },
+  {
+   "id": "unrelated-d2",
+   "family": "unrelated",
+   "split": "dev",
+   "lang": "en",
+   "q": "capital city of Australia",
+   "expect": []
+  },
+  {
+   "id": "unrelated-d3",
+   "family": "unrelated",
+   "split": "dev",
+   "lang": "en",
+   "q": "heartbeat interval of the raft cluster",
+   "expect": []
+  },
+  {
+   "id": "unrelated-d4",
+   "family": "unrelated",
+   "split": "dev",
+   "lang": "en",
+   "q": "what happened to the vpn gateway on 3 October",
+   "expect": []
+  },
+  {
+   "id": "unrelated-d5",
+   "family": "unrelated",
+   "split": "dev",
+   "lang": "en",
+   "q": "payload cap of the websocket relay",
+   "expect": []
+  },
+  {
+   "id": "unrelated-d6",
+   "family": "unrelated",
+   "split": "dev",
+   "lang": "en",
+   "q": "who won the football world cup final in France",
+   "expect": []
+  },
+  {
+   "id": "unrelated-d7",
+   "family": "unrelated",
+   "split": "dev",
+   "lang": "en",
+   "q": "best hiking trails near Lisbon",
+   "expect": []
+  },
+  {
+   "id": "unrelated-d8",
+   "family": "unrelated",
+   "split": "dev",
+   "lang": "en",
+   "q": "origin of the word quarantine",
+   "expect": []
+  },
+  {
+   "id": "unrelated-d9",
+   "family": "unrelated",
+   "split": "dev",
+   "lang": "en",
+   "q": "chess opening for beginners",
+   "expect": []
+  },
+  {
+   "id": "unrelated-d10",
+   "family": "unrelated",
+   "split": "dev",
+   "lang": "en",
+   "q": "symptoms of seasonal allergies",
+   "expect": []
+  }
+ ]
+}

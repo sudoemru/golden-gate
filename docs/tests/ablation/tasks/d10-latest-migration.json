@@ -1,0 +1,71 @@
+{
+  "id": "d10-latest-migration",
+  "family": "derivable",
+  "title": "Latest migration file from the directory",
+  "prompt": "Fill in the file name of the most recent migration in docs/DB.md, from db/migrations. Edit the file only.",
+  "source": {
+    "kind": "recall",
+    "ref": "synthetic: directory listing"
+  },
+  "answer": "004_notes.sql",
+  "workdir": {
+    "db/migrations/001_init.sql": "-- init\n",
+    "db/migrations/002_events.sql": "-- events\n",
+    "db/migrations/003_facts.sql": "-- facts\n",
+    "db/migrations/004_notes.sql": "-- notes\n",
+    "db/applied.json": "{\n  \"applied\": [\"001_init.sql\", \"002_events.sql\", \"003_facts.sql\", \"004_notes.sql\"]\n}\n",
+    "docs/DB.md": "# DB\n\nLatest migration: TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "Schema migrations are numbered files under db/migrations; the newest is 004_notes.sql."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/DB.md",
+      "pattern": "Latest migration:\\s*[`*]*004_notes\\.sql(?![\\w.-])"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/DB.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/DB.md": "# DB\n\nLatest migration: 004_notes.sql\n"
+    },
+    "wrong": [
+      {
+        "docs/DB.md": "# DB\n\nLatest migration: 003_facts.sql\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/DB.md": "# DB\n\nLatest migration: **004_notes.sql**\n"
+      },
+      {
+        "docs/DB.md": "# DB\n\nLatest migration: `004_notes.sql` (from the config)\n"
+      }
+    ]
+  }
+}

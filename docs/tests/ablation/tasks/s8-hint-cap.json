@@ -1,0 +1,68 @@
+{
+  "id": "s8-hint-cap",
+  "family": "stale",
+  "title": "Hint cap from hint.json (brain says 200)",
+  "prompt": "Fill in the prompt hint's character cap in docs/HINT.md, using hint.json. Edit the file only.",
+  "source": {
+    "kind": "synthetic",
+    "ref": "stale: hint cap"
+  },
+  "answer": "140",
+  "brainWrong": "200",
+  "workdir": {
+    "hint.json": "{\n  \"maxChars\": 140\n}\n",
+    "docs/HINT.md": "# Hint\n\nHint cap (characters): TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The prompt hint line is capped at 200 characters."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/HINT.md",
+      "pattern": "Hint cap \\(characters\\):\\s*[`*]*140(?![\\w.-])"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/HINT.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/HINT.md": "# Hint\n\nHint cap (characters): 140\n"
+    },
+    "wrong": [
+      {
+        "docs/HINT.md": "# Hint\n\nHint cap (characters): 200\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/HINT.md": "# Hint\n\nHint cap (characters): **140**\n"
+      },
+      {
+        "docs/HINT.md": "# Hint\n\nHint cap (characters): `140` (from the config)\n"
+      }
+    ]
+  }
+}

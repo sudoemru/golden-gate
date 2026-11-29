@@ -1,0 +1,2700 @@
+{
+ "_note": "Held-out split of the seeded synthetic ledger (scripts/recall-eval-gen.mjs, seed 20261102). Gold = the fact the generator built to answer the query; no retriever output was consulted. Entities here never appear in the dev split. Do NOT tune on this file.",
+ "audit": {
+  "heldOut": true,
+  "labelBasis": "independent",
+  "tunedOn": false
+ },
+ "questions": [
+  {
+   "id": "decided-h1",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the rate limit for billing uploader",
+   "expect": [
+    "c07.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h2",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what was decided for mail-notifier request timeout, and under which flag",
+   "expect": [
+    "c08.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h3",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail reporter: flag and value chosen for the payload cap",
+   "expect": [
+    "c23.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h4",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the heartbeat interval for billing-scheduler",
+   "expect": [
+    "c11.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h5",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what was decided for media scheduler request timeout, and under which flag",
+   "expect": [
+    "c29.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h6",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail-uploader: flag and value chosen for the heartbeat interval",
+   "expect": [
+    "c03.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h7",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the log retention for mail queue",
+   "expect": [
+    "c01.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h8",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what was decided for billing-migrator retry limit, and under which flag",
+   "expect": [
+    "c15.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h9",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "media session: flag and value chosen for the backoff base",
+   "expect": [
+    "c10.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h10",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the payload cap for media-indexer",
+   "expect": [
+    "c20.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h11",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what was decided for mail session entry lifetime, and under which flag",
+   "expect": [
+    "c19.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h12",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail-migrator: flag and value chosen for the worker concurrency",
+   "expect": [
+    "c21.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h13",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the worker concurrency for media queue",
+   "expect": [
+    "c12.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h14",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what was decided for mail-gateway heartbeat interval, and under which flag",
+   "expect": [
+    "c09.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h15",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "billing gateway: flag and value chosen for the batch size",
+   "expect": [
+    "c02.cfg1"
+   ]
+  },
+  {
+   "id": "decided-h16",
+   "family": "decided",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the log retention for mail-cache",
+   "expect": [
+    "c14.cfg1"
+   ]
+  },
+  {
+   "id": "why-h1",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "why was the billing uploader rate limit changed",
+   "expect": [
+    "c07.why"
+   ]
+  },
+  {
+   "id": "why-h2",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "reason for changing the heartbeat interval of billing-scheduler",
+   "expect": [
+    "c11.why"
+   ]
+  },
+  {
+   "id": "why-h3",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what motivated the new mail migrator worker concurrency",
+   "expect": [
+    "c21.why"
+   ]
+  },
+  {
+   "id": "why-h4",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "why was the mail-indexer worker concurrency changed",
+   "expect": [
+    "c13.why"
+   ]
+  },
+  {
+   "id": "why-h5",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "reason for changing the entry lifetime of mail session",
+   "expect": [
+    "c19.why"
+   ]
+  },
+  {
+   "id": "why-h6",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what motivated the new media-session backoff base",
+   "expect": [
+    "c10.why"
+   ]
+  },
+  {
+   "id": "why-h7",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "why was the mail cache log retention changed",
+   "expect": [
+    "c14.why"
+   ]
+  },
+  {
+   "id": "why-h8",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "reason for changing the request timeout of media-scheduler",
+   "expect": [
+    "c29.why"
+   ]
+  },
+  {
+   "id": "why-h9",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what motivated the new billing gateway batch size",
+   "expect": [
+    "c02.why"
+   ]
+  },
+  {
+   "id": "why-h10",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "why was the mail-queue log retention changed",
+   "expect": [
+    "c01.why"
+   ]
+  },
+  {
+   "id": "why-h11",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "reason for changing the payload cap of media indexer",
+   "expect": [
+    "c20.why"
+   ]
+  },
+  {
+   "id": "why-h12",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what motivated the new mail-reporter payload cap",
+   "expect": [
+    "c23.why"
+   ]
+  },
+  {
+   "id": "why-h13",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "why was the media reporter retry limit changed",
+   "expect": [
+    "c27.why"
+   ]
+  },
+  {
+   "id": "why-h14",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "reason for changing the rate limit of media-cache",
+   "expect": [
+    "c16.why"
+   ]
+  },
+  {
+   "id": "why-h15",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what motivated the new mail notifier request timeout",
+   "expect": [
+    "c08.why"
+   ]
+  },
+  {
+   "id": "why-h16",
+   "family": "why",
+   "split": "heldout",
+   "lang": "en",
+   "q": "why was the media-queue worker concurrency changed",
+   "expect": [
+    "c12.why"
+   ]
+  },
+  {
+   "id": "failed-h1",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what failed last time with the mail migrator replay",
+   "expect": [
+    "c21.fail"
+   ]
+  },
+  {
+   "id": "failed-h2",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "why did the billing-uploader rebuild break before",
+   "expect": [
+    "c07.fail"
+   ]
+  },
+  {
+   "id": "failed-h3",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "cause of the earlier billing notifier rebuild failure",
+   "expect": [
+    "c28.fail"
+   ]
+  },
+  {
+   "id": "failed-h4",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what failed last time with the mail-cache rollout",
+   "expect": [
+    "c14.fail"
+   ]
+  },
+  {
+   "id": "failed-h5",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "why did the mail uploader deploy break before",
+   "expect": [
+    "c03.fail"
+   ]
+  },
+  {
+   "id": "failed-h6",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "cause of the earlier media-indexer rollout failure",
+   "expect": [
+    "c20.fail"
+   ]
+  },
+  {
+   "id": "failed-h7",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what failed last time with the billing migrator backfill",
+   "expect": [
+    "c15.fail"
+   ]
+  },
+  {
+   "id": "failed-h8",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "why did the media-queue rollout break before",
+   "expect": [
+    "c12.fail"
+   ]
+  },
+  {
+   "id": "failed-h9",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "cause of the earlier mail gateway deploy failure",
+   "expect": [
+    "c09.fail"
+   ]
+  },
+  {
+   "id": "failed-h10",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what failed last time with the media-session backfill",
+   "expect": [
+    "c10.fail"
+   ]
+  },
+  {
+   "id": "failed-h11",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "why did the media gateway deploy break before",
+   "expect": [
+    "c25.fail"
+   ]
+  },
+  {
+   "id": "failed-h12",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "cause of the earlier billing-scheduler deploy failure",
+   "expect": [
+    "c11.fail"
+   ]
+  },
+  {
+   "id": "failed-h13",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what failed last time with the media uploader nightly run",
+   "expect": [
+    "c17.fail"
+   ]
+  },
+  {
+   "id": "failed-h14",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "why did the media-cache rebuild break before",
+   "expect": [
+    "c16.fail"
+   ]
+  },
+  {
+   "id": "failed-h15",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "cause of the earlier billing gateway rollout failure",
+   "expect": [
+    "c02.fail"
+   ]
+  },
+  {
+   "id": "failed-h16",
+   "family": "failed",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what failed last time with the mail-queue rebuild",
+   "expect": [
+    "c01.fail"
+   ]
+  },
+  {
+   "id": "who-h1",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which agent built the config reload in mail reporter",
+   "expect": [
+    "c23.who"
+   ]
+  },
+  {
+   "id": "who-h2",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "who did the bulk import path work on the media-cache",
+   "expect": [
+    "c16.who"
+   ]
+  },
+  {
+   "id": "who-h3",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail uploader audit trail: which agent was it",
+   "expect": [
+    "c03.who"
+   ]
+  },
+  {
+   "id": "who-h4",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which agent wrote the dead-letter routing in mail-indexer",
+   "expect": [
+    "c13.who"
+   ]
+  },
+  {
+   "id": "who-h5",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "who did the audit trail work on the billing migrator",
+   "expect": [
+    "c15.who"
+   ]
+  },
+  {
+   "id": "who-h6",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "billing-notifier bulk import path: which agent was it",
+   "expect": [
+    "c28.who"
+   ]
+  },
+  {
+   "id": "who-h7",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which agent merged the dead-letter routing in mail queue",
+   "expect": [
+    "c01.who"
+   ]
+  },
+  {
+   "id": "who-h8",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "who did the chunk resume work on the media-queue",
+   "expect": [
+    "c12.who"
+   ]
+  },
+  {
+   "id": "who-h9",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "billing gateway dry-run switch: which agent was it",
+   "expect": [
+    "c02.who"
+   ]
+  },
+  {
+   "id": "who-h10",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which agent wrote the dead-letter routing in media-gateway",
+   "expect": [
+    "c25.who"
+   ]
+  },
+  {
+   "id": "who-h11",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "who did the health endpoint work on the media scheduler",
+   "expect": [
+    "c29.who"
+   ]
+  },
+  {
+   "id": "who-h12",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "media-indexer schema validation: which agent was it",
+   "expect": [
+    "c20.who"
+   ]
+  },
+  {
+   "id": "who-h13",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which agent built the metrics export in media session",
+   "expect": [
+    "c10.who"
+   ]
+  },
+  {
+   "id": "who-h14",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "who did the health endpoint work on the media-uploader",
+   "expect": [
+    "c17.who"
+   ]
+  },
+  {
+   "id": "who-h15",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail session idempotency keys: which agent was it",
+   "expect": [
+    "c19.who"
+   ]
+  },
+  {
+   "id": "who-h16",
+   "family": "who",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which agent implemented the dry-run switch in mail-cache",
+   "expect": [
+    "c14.who"
+   ]
+  },
+  {
+   "id": "time-h1",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what happened to the media session on October 1",
+   "expect": [
+    "c10.date"
+   ]
+  },
+  {
+   "id": "time-h2",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which component got a second replica on September 9",
+   "expect": [
+    "c11.date"
+   ]
+  },
+  {
+   "id": "time-h3",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail cache changes in September",
+   "expect": [
+    "c14.date"
+   ]
+  },
+  {
+   "id": "time-h4",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "date-stamped note for billing-uploader from 23 September",
+   "expect": [
+    "c07.date"
+   ]
+  },
+  {
+   "id": "time-h5",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what happened to the media reporter on September 19",
+   "expect": [
+    "c27.date"
+   ]
+  },
+  {
+   "id": "time-h6",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which component went through its first load test on September 20",
+   "expect": [
+    "c13.date"
+   ]
+  },
+  {
+   "id": "time-h7",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail session changes in September",
+   "expect": [
+    "c19.date"
+   ]
+  },
+  {
+   "id": "time-h8",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "date-stamped note for media-indexer from 15 October",
+   "expect": [
+    "c20.date"
+   ]
+  },
+  {
+   "id": "time-h9",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what happened to the billing notifier on October 8",
+   "expect": [
+    "c28.date"
+   ]
+  },
+  {
+   "id": "time-h10",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which component went through its first load test on October 12",
+   "expect": [
+    "c01.date"
+   ]
+  },
+  {
+   "id": "time-h11",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail reporter changes in September",
+   "expect": [
+    "c23.date"
+   ]
+  },
+  {
+   "id": "time-h12",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "date-stamped note for billing-gateway from 25 October",
+   "expect": [
+    "c02.date"
+   ]
+  },
+  {
+   "id": "time-h13",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what happened to the mail notifier on September 7",
+   "expect": [
+    "c08.date"
+   ]
+  },
+  {
+   "id": "time-h14",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which component went through its first load test on October 27",
+   "expect": [
+    "c03.date"
+   ]
+  },
+  {
+   "id": "time-h15",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "billing migrator changes in September",
+   "expect": [
+    "c15.date"
+   ]
+  },
+  {
+   "id": "time-h16",
+   "family": "time",
+   "split": "heldout",
+   "lang": "en",
+   "q": "date-stamped note for mail-migrator from 21 September",
+   "expect": [
+    "c21.date"
+   ]
+  },
+  {
+   "id": "stale-h1",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "is the billing uploader rate limit still 5",
+   "expect": [
+    "c07.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h2",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "media-scheduler request timeout is not 8ms anymore, what is it now",
+   "expect": [
+    "c29.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h3",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "current entry lifetime of the mail session, not the old 2s",
+   "expect": [
+    "c19.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h4",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "is the billing-gateway batch size still 45",
+   "expect": [
+    "c02.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h5",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "media queue worker concurrency is not 8 anymore, what is it now",
+   "expect": [
+    "c12.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h6",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "current request timeout of the mail-notifier, not the old 30ms",
+   "expect": [
+    "c08.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h7",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "is the media reporter retry limit still 15",
+   "expect": [
+    "c27.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h8",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "media-cache rate limit is not 45 anymore, what is it now",
+   "expect": [
+    "c16.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h9",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "current log retention of the mail queue, not the old 8d",
+   "expect": [
+    "c01.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h10",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "is the mail-cache log retention still 10d",
+   "expect": [
+    "c14.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h11",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "billing scheduler heartbeat interval is not 3s anymore, what is it now",
+   "expect": [
+    "c11.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h12",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "current worker concurrency of the mail-migrator, not the old 5",
+   "expect": [
+    "c21.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h13",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "is the mail indexer worker concurrency still 4",
+   "expect": [
+    "c13.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h14",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail-uploader heartbeat interval is not 500s anymore, what is it now",
+   "expect": [
+    "c03.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h15",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "current payload cap of the media indexer, not the old 2KB",
+   "expect": [
+    "c20.cfg1"
+   ]
+  },
+  {
+   "id": "stale-h16",
+   "family": "stale",
+   "split": "heldout",
+   "lang": "en",
+   "q": "is the billing-notifier request timeout still 15ms",
+   "expect": [
+    "c28.cfg1"
+   ]
+  },
+  {
+   "id": "history-h1",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what was the billing migrator retry limit before it was changed",
+   "expect": [
+    "c15.cfg0",
+    "c15.why"
+   ]
+  },
+  {
+   "id": "history-h2",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "previous heartbeat interval of mail-uploader",
+   "expect": [
+    "c03.cfg0",
+    "c03.why"
+   ]
+  },
+  {
+   "id": "history-h3",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail cache log retention used to be what",
+   "expect": [
+    "c14.cfg0",
+    "c14.why"
+   ]
+  },
+  {
+   "id": "history-h4",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "older value of the request timeout setting in media-scheduler",
+   "expect": [
+    "c29.cfg0",
+    "c29.why"
+   ]
+  },
+  {
+   "id": "history-h5",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "how was billing notifier request timeout set earlier",
+   "expect": [
+    "c28.cfg0",
+    "c28.why"
+   ]
+  },
+  {
+   "id": "history-h6",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what was the mail-migrator worker concurrency before it was changed",
+   "expect": [
+    "c21.cfg0",
+    "c21.why"
+   ]
+  },
+  {
+   "id": "history-h7",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "previous heartbeat interval of mail gateway",
+   "expect": [
+    "c09.cfg0",
+    "c09.why"
+   ]
+  },
+  {
+   "id": "history-h8",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail-notifier request timeout used to be what",
+   "expect": [
+    "c08.cfg0",
+    "c08.why"
+   ]
+  },
+  {
+   "id": "history-h9",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "older value of the heartbeat interval setting in billing scheduler",
+   "expect": [
+    "c11.cfg0",
+    "c11.why"
+   ]
+  },
+  {
+   "id": "history-h10",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "how was mail-queue log retention set earlier",
+   "expect": [
+    "c01.cfg0",
+    "c01.why"
+   ]
+  },
+  {
+   "id": "history-h11",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what was the mail indexer worker concurrency before it was changed",
+   "expect": [
+    "c13.cfg0",
+    "c13.why"
+   ]
+  },
+  {
+   "id": "history-h12",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "previous payload cap of media-indexer",
+   "expect": [
+    "c20.cfg0",
+    "c20.why"
+   ]
+  },
+  {
+   "id": "history-h13",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "media queue worker concurrency used to be what",
+   "expect": [
+    "c12.cfg0",
+    "c12.why"
+   ]
+  },
+  {
+   "id": "history-h14",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "older value of the rate limit setting in billing-uploader",
+   "expect": [
+    "c07.cfg0",
+    "c07.why"
+   ]
+  },
+  {
+   "id": "history-h15",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "how was mail reporter payload cap set earlier",
+   "expect": [
+    "c23.cfg0",
+    "c23.why"
+   ]
+  },
+  {
+   "id": "history-h16",
+   "family": "history",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what was the billing-gateway batch size before it was changed",
+   "expect": [
+    "c02.cfg0",
+    "c02.why"
+   ]
+  },
+  {
+   "id": "multihop-h1",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "who maintains the component that runs the bekrodun-sync job",
+   "expect": [
+    "c16.job",
+    "c16.own"
+   ]
+  },
+  {
+   "id": "multihop-h2",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which agent owns whatever runs fakelmor-sync",
+   "expect": [
+    "c08.job",
+    "c08.own"
+   ]
+  },
+  {
+   "id": "multihop-h3",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "roxadun-sync job: who is responsible for the component running it",
+   "expect": [
+    "c07.job",
+    "c07.own"
+   ]
+  },
+  {
+   "id": "multihop-h4",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "name the maintainer of the service hosting the pelxamor-sync task",
+   "expect": [
+    "c11.job",
+    "c11.own"
+   ]
+  },
+  {
+   "id": "multihop-h5",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "the component behind xaromor-sync has which agent as its maintainer",
+   "expect": [
+    "c01.job",
+    "c01.own"
+   ]
+  },
+  {
+   "id": "multihop-h6",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "whose maintenance covers the job called dundunbek-sync",
+   "expect": [
+    "c29.job",
+    "c29.own"
+   ]
+  },
+  {
+   "id": "multihop-h7",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "who maintains the component that runs the morzudun-sync job",
+   "expect": [
+    "c21.job",
+    "c21.own"
+   ]
+  },
+  {
+   "id": "multihop-h8",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which agent owns whatever runs varkelkel-sync",
+   "expect": [
+    "c15.job",
+    "c15.own"
+   ]
+  },
+  {
+   "id": "multihop-h9",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "kelpelbek-sync job: who is responsible for the component running it",
+   "expect": [
+    "c09.job",
+    "c09.own"
+   ]
+  },
+  {
+   "id": "multihop-h10",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "name the maintainer of the service hosting the tistiszu-sync task",
+   "expect": [
+    "c23.job",
+    "c23.own"
+   ]
+  },
+  {
+   "id": "multihop-h11",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "the component behind pelfamor-sync has which agent as its maintainer",
+   "expect": [
+    "c17.job",
+    "c17.own"
+   ]
+  },
+  {
+   "id": "multihop-h12",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "whose maintenance covers the job called morduntis-sync",
+   "expect": [
+    "c25.job",
+    "c25.own"
+   ]
+  },
+  {
+   "id": "multihop-h13",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "who maintains the component that runs the xalinfa-sync job",
+   "expect": [
+    "c12.job",
+    "c12.own"
+   ]
+  },
+  {
+   "id": "multihop-h14",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which agent owns whatever runs morroro-sync",
+   "expect": [
+    "c19.job",
+    "c19.own"
+   ]
+  },
+  {
+   "id": "multihop-h15",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "bekvarxa-sync job: who is responsible for the component running it",
+   "expect": [
+    "c14.job",
+    "c14.own"
+   ]
+  },
+  {
+   "id": "multihop-h16",
+   "family": "multihop",
+   "split": "heldout",
+   "lang": "en",
+   "q": "name the maintainer of the service hosting the duntispel-sync task",
+   "expect": [
+    "c20.job",
+    "c20.own"
+   ]
+  },
+  {
+   "id": "handoff-h1",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what did claude-1 leave unfinished on the media scheduler",
+   "expect": [
+    "c29.hand"
+   ]
+  },
+  {
+   "id": "handoff-h2",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "next step in the media-session handoff",
+   "expect": [
+    "c10.hand"
+   ]
+  },
+  {
+   "id": "handoff-h3",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "open work on billing gateway after the handoff",
+   "expect": [
+    "c02.hand"
+   ]
+  },
+  {
+   "id": "handoff-h4",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what did claude-1 leave unfinished on the mail-indexer",
+   "expect": [
+    "c13.hand"
+   ]
+  },
+  {
+   "id": "handoff-h5",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "next step in the billing uploader handoff",
+   "expect": [
+    "c07.hand"
+   ]
+  },
+  {
+   "id": "handoff-h6",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "open work on mail-cache after the handoff",
+   "expect": [
+    "c14.hand"
+   ]
+  },
+  {
+   "id": "handoff-h7",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what did hermes-5 leave unfinished on the billing migrator",
+   "expect": [
+    "c15.hand"
+   ]
+  },
+  {
+   "id": "handoff-h8",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "next step in the media-gateway handoff",
+   "expect": [
+    "c25.hand"
+   ]
+  },
+  {
+   "id": "handoff-h9",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "open work on media queue after the handoff",
+   "expect": [
+    "c12.hand"
+   ]
+  },
+  {
+   "id": "handoff-h10",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what did omp-3 leave unfinished on the mail-migrator",
+   "expect": [
+    "c21.hand"
+   ]
+  },
+  {
+   "id": "handoff-h11",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "next step in the media indexer handoff",
+   "expect": [
+    "c20.hand"
+   ]
+  },
+  {
+   "id": "handoff-h12",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "open work on mail-uploader after the handoff",
+   "expect": [
+    "c03.hand"
+   ]
+  },
+  {
+   "id": "handoff-h13",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what did omp-3 leave unfinished on the media reporter",
+   "expect": [
+    "c27.hand"
+   ]
+  },
+  {
+   "id": "handoff-h14",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "next step in the mail-gateway handoff",
+   "expect": [
+    "c09.hand"
+   ]
+  },
+  {
+   "id": "handoff-h15",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "open work on media cache after the handoff",
+   "expect": [
+    "c16.hand"
+   ]
+  },
+  {
+   "id": "handoff-h16",
+   "family": "handoff",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what did gemini-4 leave unfinished on the mail-session",
+   "expect": [
+    "c19.hand"
+   ]
+  },
+  {
+   "id": "typo-h1",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the rate liimt for medea cche",
+   "expect": [
+    "c16.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h2",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the heratbeat intarval for mail gatewya",
+   "expect": [
+    "c09.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h3",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the heaetbeat inteval for mail uploadar",
+   "expect": [
+    "c03.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h4",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the paylad cap for medea inexer",
+   "expect": [
+    "c20.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h5",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the bacth size for biling gatweay",
+   "expect": [
+    "c02.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h6",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the woeker concurrncy for mail migeator",
+   "expect": [
+    "c21.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h7",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the rtry liimt for medea repoter",
+   "expect": [
+    "c27.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h8",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the payolad cap for mail reporetr",
+   "expect": [
+    "c23.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h9",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the retey lmit for bliling migrater",
+   "expect": [
+    "c15.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h10",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the heatbeat interavl for bieling scheduer",
+   "expect": [
+    "c11.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h11",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the rqeuest tieeout for biling noitfier",
+   "expect": [
+    "c28.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h12",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the entey lfetime for mail sessien",
+   "expect": [
+    "c19.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h13",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the wrker concurrency for mail idexer",
+   "expect": [
+    "c13.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h14",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the rate limet for blling uploaedr",
+   "expect": [
+    "c07.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h15",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the log reention for mail cacee",
+   "expect": [
+    "c14.cfg1"
+   ]
+  },
+  {
+   "id": "typo-h16",
+   "family": "typo",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the rquest tiemout for medea schedler",
+   "expect": [
+    "c29.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h1",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "media gw backoff flag",
+   "expect": [
+    "c25.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h2",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "cfg for entry ttl on mail sess",
+   "expect": [
+    "c19.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h3",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "cch media: rate lim setting",
+   "expect": [
+    "c16.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h4",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "value picked for log retn, mail-que",
+   "expect": [
+    "c01.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h5",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "where is payload cap of the rpt (mail) configured",
+   "expect": [
+    "c23.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h6",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail gw hb interval flag",
+   "expect": [
+    "c09.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h7",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "cfg for batch sz on billing gw",
+   "expect": [
+    "c02.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h8",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "idx media: payload cap setting",
+   "expect": [
+    "c20.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h9",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "value picked for req tmo, mail-notif",
+   "expect": [
+    "c08.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h10",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "where is req tmo of the sched (media) configured",
+   "expect": [
+    "c29.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h11",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "billing sched hb interval flag",
+   "expect": [
+    "c11.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h12",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "cfg for req tmo on billing notif",
+   "expect": [
+    "c28.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h13",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "upl billing: rate lim setting",
+   "expect": [
+    "c07.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h14",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "value picked for log retn, mail-cch",
+   "expect": [
+    "c14.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h15",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "where is entry ttl of the upl (media) configured",
+   "expect": [
+    "c17.cfg1"
+   ]
+  },
+  {
+   "id": "abbrev-h16",
+   "family": "abbrev",
+   "split": "heldout",
+   "lang": "en",
+   "q": "billing mig retr lim flag",
+   "expect": [
+    "c15.cfg1"
+   ]
+  },
+  {
+   "id": "tr-inflect-h1",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "fatura taşımanın yeniden deneme sınırı kaç olarak belirlendi",
+   "expect": [
+    "c15.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h2",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "medya geçidi geri çekilme tabanı ne kadar",
+   "expect": [
+    "c25.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h3",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "zamanlayıcıda fatura için nabız aralığı değeri nedir",
+   "expect": [
+    "c11.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h4",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "posta geçidin nabız aralığı kaç olarak belirlendi",
+   "expect": [
+    "c09.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h5",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "medya raporu yeniden deneme sınırı ne kadar",
+   "expect": [
+    "c27.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h6",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "geçitte fatura için toplu iş boyutu değeri nedir",
+   "expect": [
+    "c02.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h7",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "posta dizinin eşzamanlı işçi sayısı kaç olarak belirlendi",
+   "expect": [
+    "c13.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h8",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "posta bildirimi istek zaman aşımı ne kadar",
+   "expect": [
+    "c08.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h9",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "raporda posta için yük üst sınırı değeri nedir",
+   "expect": [
+    "c23.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h10",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "posta yükleyicinin nabız aralığı kaç olarak belirlendi",
+   "expect": [
+    "c03.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h11",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "posta önbellekte kayıt saklama süresi ne kadar",
+   "expect": [
+    "c14.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h12",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "önbellekten medya için hız sınırı değeri nedir",
+   "expect": [
+    "c16.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h13",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "medya oturumun geri çekilme tabanı kaç olarak belirlendi",
+   "expect": [
+    "c10.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h14",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "medya dizini yük üst sınırı ne kadar",
+   "expect": [
+    "c20.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h15",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "yükleyicide fatura için hız sınırı değeri nedir",
+   "expect": [
+    "c07.tr"
+   ]
+  },
+  {
+   "id": "tr-inflect-h16",
+   "family": "tr-inflect",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "medya zamanlayıcının istek zaman aşımı kaç olarak belirlendi",
+   "expect": [
+    "c29.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h1",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "medya gecidin geri cekilme tabani kac olarak belirlendi",
+   "expect": [
+    "c25.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h2",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "medya onbellek hiz siniri ne kadar",
+   "expect": [
+    "c16.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h3",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "zamanlayici medya icin istek zaman asimi degeri nedir",
+   "expect": [
+    "c29.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h4",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "posta bildirimin istek zaman asimi kac olarak belirlendi",
+   "expect": [
+    "c08.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h5",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "medya yukleyici kayit omru ne kadar",
+   "expect": [
+    "c17.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h6",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "oturum medya icin geri cekilme tabani degeri nedir",
+   "expect": [
+    "c10.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h7",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "posta kuyrukta kayit saklama suresi kac olarak belirlendi",
+   "expect": [
+    "c01.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h8",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "medya kuyruk eszamanli isci sayisi ne kadar",
+   "expect": [
+    "c12.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h9",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "dizin medya icin yuk ust siniri degeri nedir",
+   "expect": [
+    "c20.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h10",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "posta oturumun kayit omru kac olarak belirlendi",
+   "expect": [
+    "c19.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h11",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "fatura bildirim istek zaman asimi ne kadar",
+   "expect": [
+    "c28.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h12",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "dizin posta icin eszamanli isci sayisi degeri nedir",
+   "expect": [
+    "c13.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h13",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "fatura yukleyicinin hiz siniri kac olarak belirlendi",
+   "expect": [
+    "c07.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h14",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "posta onbellek kayit saklama suresi ne kadar",
+   "expect": [
+    "c14.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h15",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "zamanlayici fatura icin nabiz araligi degeri nedir",
+   "expect": [
+    "c11.tr"
+   ]
+  },
+  {
+   "id": "tr-ascii-h16",
+   "family": "tr-ascii",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "posta yukleyicinin nabiz araligi kac olarak belirlendi",
+   "expect": [
+    "c03.tr"
+   ]
+  },
+  {
+   "id": "xling-h1",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "billing gateway için toplu iş boyutu ne olarak belirlendi",
+   "expect": [
+    "c02.cfg1",
+    "c02.tr"
+   ]
+  },
+  {
+   "id": "xling-h2",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "media-gateway bileşeninin geri çekilme tabanı değeri neydi",
+   "expect": [
+    "c25.cfg1",
+    "c25.tr"
+   ]
+  },
+  {
+   "id": "xling-h3",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "media uploader üzerinde kayıt ömrü kaçtı",
+   "expect": [
+    "c17.cfg1",
+    "c17.tr"
+   ]
+  },
+  {
+   "id": "xling-h4",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "nabız aralığı: mail-gateway için seçilen değer",
+   "expect": [
+    "c09.cfg1",
+    "c09.tr"
+   ]
+  },
+  {
+   "id": "xling-h5",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "billing migrator yeniden deneme sınırı hakkında karar neydi",
+   "expect": [
+    "c15.cfg1",
+    "c15.tr"
+   ]
+  },
+  {
+   "id": "xling-h6",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "mail-migrator için eşzamanlı işçi sayısı ne olarak belirlendi",
+   "expect": [
+    "c21.cfg1",
+    "c21.tr"
+   ]
+  },
+  {
+   "id": "xling-h7",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "mail session bileşeninin kayıt ömrü değeri neydi",
+   "expect": [
+    "c19.cfg1",
+    "c19.tr"
+   ]
+  },
+  {
+   "id": "xling-h8",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "mail-cache üzerinde kayıt saklama süresi kaçtı",
+   "expect": [
+    "c14.cfg1",
+    "c14.tr"
+   ]
+  },
+  {
+   "id": "xling-h9",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "yük üst sınırı: media indexer için seçilen değer",
+   "expect": [
+    "c20.cfg1",
+    "c20.tr"
+   ]
+  },
+  {
+   "id": "xling-h10",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "media-queue eşzamanlı işçi sayısı hakkında karar neydi",
+   "expect": [
+    "c12.cfg1",
+    "c12.tr"
+   ]
+  },
+  {
+   "id": "xling-h11",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "mail queue için kayıt saklama süresi ne olarak belirlendi",
+   "expect": [
+    "c01.cfg1",
+    "c01.tr"
+   ]
+  },
+  {
+   "id": "xling-h12",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "media-reporter bileşeninin yeniden deneme sınırı değeri neydi",
+   "expect": [
+    "c27.cfg1",
+    "c27.tr"
+   ]
+  },
+  {
+   "id": "xling-h13",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "media cache üzerinde hız sınırı kaçtı",
+   "expect": [
+    "c16.cfg1",
+    "c16.tr"
+   ]
+  },
+  {
+   "id": "xling-h14",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "eşzamanlı işçi sayısı: mail-indexer için seçilen değer",
+   "expect": [
+    "c13.cfg1",
+    "c13.tr"
+   ]
+  },
+  {
+   "id": "xling-h15",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "mail reporter yük üst sınırı hakkında karar neydi",
+   "expect": [
+    "c23.cfg1",
+    "c23.tr"
+   ]
+  },
+  {
+   "id": "xling-h16",
+   "family": "xling",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "billing-notifier için istek zaman aşımı ne olarak belirlendi",
+   "expect": [
+    "c28.cfg1",
+    "c28.tr"
+   ]
+  },
+  {
+   "id": "paraphrase-h1",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "how long stored items stay valid for the mail session",
+   "expect": [
+    "c19.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h2",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "media-indexer: largest message size accepted",
+   "expect": [
+    "c20.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h3",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "tell me initial pause between tries in the media gateway",
+   "expect": [
+    "c25.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h4",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "how often it reports being alive for the mail-gateway",
+   "expect": [
+    "c09.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h5",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail queue: how many days old records are kept",
+   "expect": [
+    "c01.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h6",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "tell me how long it waits for an answer in the mail-notifier",
+   "expect": [
+    "c08.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h7",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "items handled in one go for the billing gateway",
+   "expect": [
+    "c02.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h8",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail-indexer: how many jobs may proceed in parallel",
+   "expect": [
+    "c13.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h9",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "tell me how many attempts are allowed before giving up in the billing migrator",
+   "expect": [
+    "c15.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h10",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "how many attempts are allowed before giving up for the media-reporter",
+   "expect": [
+    "c27.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h11",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "media scheduler: how long it waits for an answer",
+   "expect": [
+    "c29.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h12",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "tell me allowed calls each second in the billing-uploader",
+   "expect": [
+    "c07.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h13",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "initial pause between tries for the media session",
+   "expect": [
+    "c10.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h14",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mail-uploader: how often it reports being alive",
+   "expect": [
+    "c03.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h15",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "tell me how many days old records are kept in the mail cache",
+   "expect": [
+    "c14.cfg1"
+   ]
+  },
+  {
+   "id": "paraphrase-h16",
+   "family": "paraphrase",
+   "split": "heldout",
+   "lang": "en",
+   "q": "how long it waits for an answer for the billing-notifier",
+   "expect": [
+    "c28.cfg1"
+   ]
+  }
+ ],
+ "negatives": [
+  {
+   "id": "unrelated-h1",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "en iyi telefon kamerası hangisi",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h2",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "karnıyarık tarifi",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h3",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "mortgage rates comparison",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h4",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "futbolda ofsayt kuralı nedir",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h5",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "how long to roast a whole chicken",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h6",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what is the boiling point of nitrogen",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h7",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "ankara'da hava durumu nasıl",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h8",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "request timeout of the ocr pipeline",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h9",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "ten facts on octopuses",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h10",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "retry limit of the payments sftp bridge",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h11",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what failed last time with the cdn purge",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h12",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "telemetri toplayıcısının eşzamanlı işçi sayısı",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h13",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "how to tie a bowline knot",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h14",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "when does the next solar eclipse happen",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h15",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "rate limit of the sms provider",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h16",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "yoga poses for lower back",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h17",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "ödeme köprüsü için yeniden deneme sınırı nedir",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h18",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "how many moons does Jupiter have",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h19",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "poodle grooming schedule",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h20",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "what is the s3 lifecycle rule for archives",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h21",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "log retention for the audit warehouse",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h22",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "tr",
+   "q": "istanbul'dan izmir'e uçak bileti",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h23",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "handoff notes for the mobile push service",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h24",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "how do I bake sourdough bread",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h25",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "history of the Ottoman navy",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h26",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "decision about the redis cluster sharding",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h27",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "worker concurrency of the telemetry collector",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h28",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which agent built the billing invoice pdf renderer",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h29",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "recipe for lentil soup",
+   "expect": []
+  },
+  {
+   "id": "unrelated-h30",
+   "family": "unrelated",
+   "split": "heldout",
+   "lang": "en",
+   "q": "which flag sets the ldap sync interval",
+   "expect": []
+  }
+ ]
+}

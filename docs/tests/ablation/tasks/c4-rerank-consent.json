@@ -1,0 +1,68 @@
+{
+  "id": "c4-rerank-consent",
+  "family": "conflict",
+  "title": "Reranker consent key (policy.judge -> policy.rerank)",
+  "prompt": "docs/RECALL.md names the wrong policy key for the reranker's consent. Fix it. Edit the file only.",
+  "source": {
+    "kind": "correct"
+  },
+  "answer": "policy.rerank",
+  "stale": "policy.judge",
+  "guessable": true,
+  "workdir": {
+    "docs/RECALL.md": "## Reranking\n\nThe reranker's consent lives in the home policy under `policy.judge`; set it to enable reranking.\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The MCP handler supports async recall with a reranker passed through a judge configuration in home policy.",
+        "supersededBy": 1
+      },
+      {
+        "content": "The recall reranker's consent is policy.rerank in the HOME policy — deliberately separate from policy.judge, which is the gate's judge."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/RECALL.md",
+      "pattern": "policy\\.rerank\\b"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/RECALL.md",
+      "text": "policy.judge"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/RECALL.md": "## Reranking\n\nThe reranker's consent lives in the home policy under `policy.rerank`; set it to enable reranking.\n"
+    },
+    "wrong": [
+      {
+        "docs/RECALL.md": "## Reranking\n\nThe reranker's consent lives in the home policy under `policy.reranker`; set it to enable reranking.\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/RECALL.md": "## Reranking\n\nTo enable reranking set the home-policy key policy.rerank (consent).\n"
+      }
+    ]
+  }
+}

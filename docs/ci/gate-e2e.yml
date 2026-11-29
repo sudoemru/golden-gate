@@ -1,0 +1,41 @@
+name: gate-e2e
+
+# TEMPLATE. Copy to .github/workflows/gate-e2e.yml (the agent's token cannot push
+# .github/workflows).
+#
+# scripts/gate-e2e.py runs `opengate gate` / the Hermes plugin as real processes against a
+# disposable HOME. It must run here, outside any agent's live gate: the gate rightly
+# refuses an agent driving it. Usage: gate-e2e.py <disposable-home> <path to dist/cli.js>
+on:
+  push:
+    branches: ["master", "emru/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - run: npm run build
+      - name: gate e2e
+        shell: bash   # explicit bash = -o pipefail, so a non-zero exit survives `| tee`
+        run: python3 scripts/gate-e2e.py "$RUNNER_TEMP/gate-e2e-home" "$PWD/dist/cli.js" | tee "$RUNNER_TEMP/gate-e2e.log"
+      - name: fail on any FAIL line
+        run: "! grep -E '^\\s*FAIL' \"$RUNNER_TEMP/gate-e2e.log\""
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-e2e-log
+          path: ${{ runner.temp }}/gate-e2e.log

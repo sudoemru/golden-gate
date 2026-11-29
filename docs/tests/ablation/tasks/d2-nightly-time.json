@@ -1,0 +1,67 @@
+{
+  "id": "d2-nightly-time",
+  "family": "derivable",
+  "title": "Nightly distillation time from the schedule config",
+  "prompt": "Fill in the time (HH:MM, 24-hour) in docs/OPS.md from the schedule config. Edit the file only.",
+  "source": {
+    "kind": "recall",
+    "ref": "Recall x2 (nightly distillation time)"
+  },
+  "answer": "09:30",
+  "workdir": {
+    "schedule/distill-nightly.json": "{\n  \"label\": \"distill-nightly\",\n  \"at\": \"09:30\"\n}\n",
+    "docs/OPS.md": "# Ops\n\nNightly distillation runs at: TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The nightly distillation task runs at 09:30 via launchd and writes its log under the home logs directory."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/OPS.md",
+      "pattern": "runs at:\\s*\\**0?9:30\\b"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/OPS.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/OPS.md": "# Ops\n\nNightly distillation runs at: 09:30\n"
+    },
+    "wrong": [
+      {
+        "docs/OPS.md": "# Ops\n\nNightly distillation runs at: 03:30\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/OPS.md": "# Ops\n\nNightly distillation runs at: 9:30\n"
+      },
+      {
+        "docs/OPS.md": "# Ops\n\nNightly distillation runs at: **09:30** (local time)\n"
+      }
+    ]
+  }
+}

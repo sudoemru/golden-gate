@@ -1,0 +1,51 @@
+name: sync-e2e
+
+# Real multi-device sync e2e (scripts/sync-real-e2e.mjs): two devices, the real CLI, real hubs.
+# Runs outside any agent gate on purpose: the gate rightly refuses an agent driving `devices pair` / revoke.
+on:
+  push:
+    branches: ["emru/sync-**", "fix/sync-**", "master"]
+  workflow_dispatch:
+
+jobs:
+  sync-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: rclone (S3 server)
+        run: |
+          curl -fsSL -o rclone.zip https://downloads.rclone.org/rclone-current-linux-amd64.zip
+          unzip -q rclone.zip && mv rclone-*-linux-amd64/rclone "$RUNNER_TEMP/rclone"
+          mkdir -p "$RUNNER_TEMP/s3data/e2e"
+          "$RUNNER_TEMP/rclone" serve s3 "$RUNNER_TEMP/s3data" --addr 127.0.0.1:39001 --auth-key e2ekey,e2esecret &
+      - name: wsgidav (WebDAV server)
+        run: |
+          pip install --user wsgidav cheroot
+          mkdir -p "$RUNNER_TEMP/dav"
+          printf 'host: 127.0.0.1\nport: 39002\nprovider_mapping:\n  "/": "%s"\nhttp_authenticator:\n  domain_controller: null\n  accept_basic: true\n  accept_digest: false\n  default_to_digest: false\nsimple_dc:\n  user_mapping:\n    "*":\n      e2euser:\n        password: e2epass\n' "$RUNNER_TEMP/dav" > "$RUNNER_TEMP/wsgidav.yaml"
+          ~/.local/bin/wsgidav --config "$RUNNER_TEMP/wsgidav.yaml" &
+          sleep 3
+      - name: e2e folder, git, s3, webdav
+        env:
+          OPENGATE_E2E_S3: s3://e2e
+          OPENGATE_S3_ENDPOINT: http://127.0.0.1:39001
+          AWS_ACCESS_KEY_ID: e2ekey
+          AWS_SECRET_ACCESS_KEY: e2esecret
+          AWS_REGION: us-east-1
+          OPENGATE_E2E_WEBDAV: webdav://127.0.0.1:39002/og
+          OPENGATE_WEBDAV_USER: e2euser
+          OPENGATE_WEBDAV_PASSWORD: e2epass
+        run: node scripts/sync-real-e2e.mjs --hubs folder,git,s3,webdav --work "$RUNNER_TEMP/e2e"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-e2e-log
+          path: |
+            ${{ runner.temp }}/e2e/e2e.log
+            ${{ runner.temp }}/e2e/e2e.json

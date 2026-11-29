@@ -1,0 +1,1716 @@
+{
+ "_note": "Synthetic project ledger (seed 20261102). `supersededBy` is a fact key: that fact was retired by a receipt.",
+ "seed": 20261102,
+ "facts": [
+  {
+   "key": "c00.cfg0",
+   "kind": "fact",
+   "content": "Decision D-100: billing-indexer log retention set to 25d (flag --retain-days)",
+   "supersededBy": "c00.cfg1"
+  },
+  {
+   "key": "c00.cfg1",
+   "kind": "fact",
+   "content": "Decision D-200: billing-indexer log retention set to 12d (flag --retain-days); the earlier value 25d no longer applies"
+  },
+  {
+   "key": "c00.why",
+   "kind": "fact",
+   "content": "Changed billing-indexer log retention from 25d to 12d because a load test showed the old value wasted half the capacity"
+  },
+  {
+   "key": "c00.fail",
+   "kind": "fact",
+   "content": "The billing-indexer deploy failed last time with a port already bound by a stale process"
+  },
+  {
+   "key": "c00.who",
+   "kind": "fact",
+   "content": "codex-2 wrote the chunk resume of the billing-indexer"
+  },
+  {
+   "key": "c00.hand",
+   "kind": "open_thread",
+   "content": "Handoff from gemini-4: billing-indexer work is unfinished; next step is to split the oversized batch"
+  },
+  {
+   "key": "c00.date",
+   "kind": "fact",
+   "content": "2026-10-18: billing-indexer went through its first load test"
+  },
+  {
+   "key": "c00.job",
+   "kind": "structure",
+   "content": "The peltisvar-sync job runs inside the billing-indexer"
+  },
+  {
+   "key": "c00.own",
+   "kind": "structure",
+   "content": "The billing-indexer is maintained by agent hermes-5"
+  },
+  {
+   "key": "c00.tr",
+   "kind": "fact",
+   "content": "Karar K-100: fatura dizin için kayıt saklama süresi 12d olarak belirlendi"
+  },
+  {
+   "key": "c01.cfg0",
+   "kind": "fact",
+   "content": "Decision D-101: mail-queue log retention set to 8d (flag --retain-days)",
+   "supersededBy": "c01.cfg1"
+  },
+  {
+   "key": "c01.cfg1",
+   "kind": "fact",
+   "content": "Decision D-201: mail-queue log retention set to 25d (flag --retain-days); the earlier value 8d no longer applies"
+  },
+  {
+   "key": "c01.why",
+   "kind": "fact",
+   "content": "Changed mail-queue log retention from 8d to 25d because the vendor tightened its quota"
+  },
+  {
+   "key": "c01.fail",
+   "kind": "fact",
+   "content": "The mail-queue rebuild failed last time with a full disk on the scratch volume"
+  },
+  {
+   "key": "c01.who",
+   "kind": "fact",
+   "content": "gemini-4 reviewed and merged the dead-letter routing of the mail-queue"
+  },
+  {
+   "key": "c01.hand",
+   "kind": "open_thread",
+   "content": "Handoff from claude-1: mail-queue work is unfinished; next step is to rerun the dry import"
+  },
+  {
+   "key": "c01.date",
+   "kind": "fact",
+   "content": "2026-10-12: mail-queue went through its first load test"
+  },
+  {
+   "key": "c01.job",
+   "kind": "structure",
+   "content": "The xaromor-sync job runs inside the mail-queue"
+  },
+  {
+   "key": "c01.own",
+   "kind": "structure",
+   "content": "The mail-queue is maintained by agent codex-2"
+  },
+  {
+   "key": "c01.tr",
+   "kind": "fact",
+   "content": "Karar K-101: posta kuyruk için kayıt saklama süresi 25d olarak belirlendi"
+  },
+  {
+   "key": "c02.cfg0",
+   "kind": "fact",
+   "content": "Decision D-102: billing-gateway batch size set to 45 (flag --batch-size)",
+   "supersededBy": "c02.cfg1"
+  },
+  {
+   "key": "c02.cfg1",
+   "kind": "fact",
+   "content": "Decision D-202: billing-gateway batch size set to 90 (flag --batch-size); the earlier value 45 no longer applies"
+  },
+  {
+   "key": "c02.why",
+   "kind": "fact",
+   "content": "Changed billing-gateway batch size from 45 to 90 because memory use doubled at the old setting"
+  },
+  {
+   "key": "c02.fail",
+   "kind": "fact",
+   "content": "The billing-gateway rollout failed last time with a full disk on the scratch volume"
+  },
+  {
+   "key": "c02.who",
+   "kind": "fact",
+   "content": "hermes-5 implemented the dry-run switch of the billing-gateway"
+  },
+  {
+   "key": "c02.hand",
+   "kind": "open_thread",
+   "content": "Handoff from hermes-5: billing-gateway work is unfinished; next step is to add the missing index"
+  },
+  {
+   "key": "c02.date",
+   "kind": "fact",
+   "content": "2026-10-25: billing-gateway went through its first load test"
+  },
+  {
+   "key": "c02.job",
+   "kind": "structure",
+   "content": "The kellinvar-sync job runs inside the billing-gateway"
+  },
+  {
+   "key": "c02.own",
+   "kind": "structure",
+   "content": "The billing-gateway is maintained by agent claude-1"
+  },
+  {
+   "key": "c02.tr",
+   "kind": "fact",
+   "content": "Karar K-102: fatura geçit için toplu iş boyutu 90 olarak belirlendi"
+  },
+  {
+   "key": "c03.cfg0",
+   "kind": "fact",
+   "content": "Decision D-103: mail-uploader heartbeat interval set to 500s (flag --heartbeat-sec)",
+   "supersededBy": "c03.cfg1"
+  },
+  {
+   "key": "c03.cfg1",
+   "kind": "fact",
+   "content": "Decision D-203: mail-uploader heartbeat interval set to 8s (flag --heartbeat-sec); the earlier value 500s no longer applies"
+  },
+  {
+   "key": "c03.why",
+   "kind": "fact",
+   "content": "Changed mail-uploader heartbeat interval from 500s to 8s because memory use doubled at the old setting"
+  },
+  {
+   "key": "c03.fail",
+   "kind": "fact",
+   "content": "The mail-uploader deploy failed last time with a DNS lookup that never resolved"
+  },
+  {
+   "key": "c03.who",
+   "kind": "fact",
+   "content": "omp-3 built the audit trail of the mail-uploader"
+  },
+  {
+   "key": "c03.hand",
+   "kind": "open_thread",
+   "content": "Handoff from gemini-4: mail-uploader work is unfinished; next step is to rerun the dry import"
+  },
+  {
+   "key": "c03.date",
+   "kind": "fact",
+   "content": "2026-10-27: mail-uploader went through its first load test"
+  },
+  {
+   "key": "c03.job",
+   "kind": "structure",
+   "content": "The rozuvar-sync job runs inside the mail-uploader"
+  },
+  {
+   "key": "c03.own",
+   "kind": "structure",
+   "content": "The mail-uploader is maintained by agent claude-1"
+  },
+  {
+   "key": "c03.tr",
+   "kind": "fact",
+   "content": "Karar K-103: posta yükleyici için nabız aralığı 8s olarak belirlendi"
+  },
+  {
+   "key": "c04.cfg0",
+   "kind": "fact",
+   "content": "Decision D-104: media-notifier batch size set to 4 (flag --batch-size)",
+   "supersededBy": "c04.cfg1"
+  },
+  {
+   "key": "c04.cfg1",
+   "kind": "fact",
+   "content": "Decision D-204: media-notifier batch size set to 3 (flag --batch-size); the earlier value 4 no longer applies"
+  },
+  {
+   "key": "c04.why",
+   "kind": "fact",
+   "content": "Changed media-notifier batch size from 4 to 3 because support tickets traced slow replies to the old setting"
+  },
+  {
+   "key": "c04.fail",
+   "kind": "fact",
+   "content": "The media-notifier backfill failed last time with a poisoned message that crashed every worker"
+  },
+  {
+   "key": "c04.who",
+   "kind": "fact",
+   "content": "gemini-4 built the bulk import path of the media-notifier"
+  },
+  {
+   "key": "c04.hand",
+   "kind": "open_thread",
+   "content": "Handoff from omp-3: media-notifier work is unfinished; next step is to write the rollback note"
+  },
+  {
+   "key": "c04.date",
+   "kind": "fact",
+   "content": "2026-09-11: media-notifier went through its first load test"
+  },
+  {
+   "key": "c04.job",
+   "kind": "structure",
+   "content": "The linxatis-sync job runs inside the media-notifier"
+  },
+  {
+   "key": "c04.own",
+   "kind": "structure",
+   "content": "The media-notifier is maintained by agent omp-3"
+  },
+  {
+   "key": "c04.tr",
+   "kind": "fact",
+   "content": "Karar K-104: medya bildirim için toplu iş boyutu 3 olarak belirlendi"
+  },
+  {
+   "key": "c05.cfg0",
+   "kind": "fact",
+   "content": "Decision D-105: billing-session backoff base set to 10ms (flag --backoff-ms)",
+   "supersededBy": "c05.cfg1"
+  },
+  {
+   "key": "c05.cfg1",
+   "kind": "fact",
+   "content": "Decision D-205: billing-session backoff base set to 4ms (flag --backoff-ms); the earlier value 10ms no longer applies"
+  },
+  {
+   "key": "c05.why",
+   "kind": "fact",
+   "content": "Changed billing-session backoff base from 10ms to 4ms because support tickets traced slow replies to the old setting"
+  },
+  {
+   "key": "c05.fail",
+   "kind": "fact",
+   "content": "The billing-session backfill failed last time with an expired signing certificate"
+  },
+  {
+   "key": "c05.who",
+   "kind": "fact",
+   "content": "omp-3 implemented the health endpoint of the billing-session"
+  },
+  {
+   "key": "c05.hand",
+   "kind": "open_thread",
+   "content": "Handoff from hermes-5: billing-session work is unfinished; next step is to split the oversized batch"
+  },
+  {
+   "key": "c05.date",
+   "kind": "fact",
+   "content": "2026-09-27: billing-session was frozen for the audit"
+  },
+  {
+   "key": "c05.job",
+   "kind": "structure",
+   "content": "The rotisxa-sync job runs inside the billing-session"
+  },
+  {
+   "key": "c05.own",
+   "kind": "structure",
+   "content": "The billing-session is maintained by agent claude-1"
+  },
+  {
+   "key": "c05.tr",
+   "kind": "fact",
+   "content": "Karar K-105: fatura oturum için geri çekilme tabanı 4ms olarak belirlendi"
+  },
+  {
+   "key": "c06.cfg0",
+   "kind": "fact",
+   "content": "Decision D-106: mail-scheduler payload cap set to 10KB (flag --max-bytes)",
+   "supersededBy": "c06.cfg1"
+  },
+  {
+   "key": "c06.cfg1",
+   "kind": "fact",
+   "content": "Decision D-206: mail-scheduler payload cap set to 90KB (flag --max-bytes); the earlier value 10KB no longer applies"
+  },
+  {
+   "key": "c06.why",
+   "kind": "fact",
+   "content": "Changed mail-scheduler payload cap from 10KB to 90KB because the new broker handles more than the old one did"
+  },
+  {
+   "key": "c06.fail",
+   "kind": "fact",
+   "content": "The mail-scheduler rebuild failed last time with a proxy that dropped idle connections"
+  },
+  {
+   "key": "c06.who",
+   "kind": "fact",
+   "content": "codex-2 reviewed and merged the priority lanes of the mail-scheduler"
+  },
+  {
+   "key": "c06.hand",
+   "kind": "open_thread",
+   "content": "Handoff from claude-1: mail-scheduler work is unfinished; next step is to split the oversized batch"
+  },
+  {
+   "key": "c06.date",
+   "kind": "fact",
+   "content": "2026-10-24: mail-scheduler got a second replica"
+  },
+  {
+   "key": "c06.job",
+   "kind": "structure",
+   "content": "The zufafa-sync job runs inside the mail-scheduler"
+  },
+  {
+   "key": "c06.own",
+   "kind": "structure",
+   "content": "The mail-scheduler is maintained by agent gemini-4"
+  },
+  {
+   "key": "c06.tr",
+   "kind": "fact",
+   "content": "Karar K-106: posta zamanlayıcı için yük üst sınırı 90KB olarak belirlendi"
+  },
+  {
+   "key": "c07.cfg0",
+   "kind": "fact",
+   "content": "Decision D-107: billing-uploader rate limit set to 5 (flag --rps)",
+   "supersededBy": "c07.cfg1"
+  },
+  {
+   "key": "c07.cfg1",
+   "kind": "fact",
+   "content": "Decision D-207: billing-uploader rate limit set to 30 (flag --rps); the earlier value 5 no longer applies"
+  },
+  {
+   "key": "c07.why",
+   "kind": "fact",
+   "content": "Changed billing-uploader rate limit from 5 to 30 because a load test showed the old value wasted half the capacity"
+  },
+  {
+   "key": "c07.fail",
+   "kind": "fact",
+   "content": "The billing-uploader rebuild failed last time with a lock timeout on the shared sqlite file"
+  },
+  {
+   "key": "c07.who",
+   "kind": "fact",
+   "content": "codex-2 implemented the idempotency keys of the billing-uploader"
+  },
+  {
+   "key": "c07.hand",
+   "kind": "open_thread",
+   "content": "Handoff from omp-3: billing-uploader work is unfinished; next step is to delete the stale lock file"
+  },
+  {
+   "key": "c07.date",
+   "kind": "fact",
+   "content": "2026-09-23: billing-uploader switched to the v2 schema"
+  },
+  {
+   "key": "c07.job",
+   "kind": "structure",
+   "content": "The roxadun-sync job runs inside the billing-uploader"
+  },
+  {
+   "key": "c07.own",
+   "kind": "structure",
+   "content": "The billing-uploader is maintained by agent hermes-5"
+  },
+  {
+   "key": "c07.tr",
+   "kind": "fact",
+   "content": "Karar K-107: fatura yükleyici için hız sınırı 30 olarak belirlendi"
+  },
+  {
+   "key": "c08.cfg0",
+   "kind": "fact",
+   "content": "Decision D-108: mail-notifier request timeout set to 30ms (flag --timeout-ms)",
+   "supersededBy": "c08.cfg1"
+  },
+  {
+   "key": "c08.cfg1",
+   "kind": "fact",
+   "content": "Decision D-208: mail-notifier request timeout set to 25ms (flag --timeout-ms); the earlier value 30ms no longer applies"
+  },
+  {
+   "key": "c08.why",
+   "kind": "fact",
+   "content": "Changed mail-notifier request timeout from 30ms to 25ms because the new broker handles more than the old one did"
+  },
+  {
+   "key": "c08.fail",
+   "kind": "fact",
+   "content": "The mail-notifier replay failed last time with an expired signing certificate"
+  },
+  {
+   "key": "c08.who",
+   "kind": "fact",
+   "content": "claude-1 wrote the schema validation of the mail-notifier"
+  },
+  {
+   "key": "c08.hand",
+   "kind": "open_thread",
+   "content": "Handoff from omp-3: mail-notifier work is unfinished; next step is to add the missing index"
+  },
+  {
+   "key": "c08.date",
+   "kind": "fact",
+   "content": "2026-09-07: mail-notifier got a second replica"
+  },
+  {
+   "key": "c08.job",
+   "kind": "structure",
+   "content": "The fakelmor-sync job runs inside the mail-notifier"
+  },
+  {
+   "key": "c08.own",
+   "kind": "structure",
+   "content": "The mail-notifier is maintained by agent gemini-4"
+  },
+  {
+   "key": "c08.tr",
+   "kind": "fact",
+   "content": "Karar K-108: posta bildirim için istek zaman aşımı 25ms olarak belirlendi"
+  },
+  {
+   "key": "c09.cfg0",
+   "kind": "fact",
+   "content": "Decision D-109: mail-gateway heartbeat interval set to 2s (flag --heartbeat-sec)",
+   "supersededBy": "c09.cfg1"
+  },
+  {
+   "key": "c09.cfg1",
+   "kind": "fact",
+   "content": "Decision D-209: mail-gateway heartbeat interval set to 3s (flag --heartbeat-sec); the earlier value 2s no longer applies"
+  },
+  {
+   "key": "c09.why",
+   "kind": "fact",
+   "content": "Changed mail-gateway heartbeat interval from 2s to 3s because the old value was a guess from the prototype"
+  },
+  {
+   "key": "c09.fail",
+   "kind": "fact",
+   "content": "The mail-gateway deploy failed last time with a proxy that dropped idle connections"
+  },
+  {
+   "key": "c09.who",
+   "kind": "fact",
+   "content": "hermes-5 wrote the graceful drain of the mail-gateway"
+  },
+  {
+   "key": "c09.hand",
+   "kind": "open_thread",
+   "content": "Handoff from claude-1: mail-gateway work is unfinished; next step is to rerun the dry import"
+  },
+  {
+   "key": "c09.date",
+   "kind": "fact",
+   "content": "2026-10-21: mail-gateway was frozen for the audit"
+  },
+  {
+   "key": "c09.job",
+   "kind": "structure",
+   "content": "The kelpelbek-sync job runs inside the mail-gateway"
+  },
+  {
+   "key": "c09.own",
+   "kind": "structure",
+   "content": "The mail-gateway is maintained by agent omp-3"
+  },
+  {
+   "key": "c09.tr",
+   "kind": "fact",
+   "content": "Karar K-109: posta geçit için nabız aralığı 3s olarak belirlendi"
+  },
+  {
+   "key": "c10.cfg0",
+   "kind": "fact",
+   "content": "Decision D-110: media-session backoff base set to 8ms (flag --backoff-ms)",
+   "supersededBy": "c10.cfg1"
+  },
+  {
+   "key": "c10.cfg1",
+   "kind": "fact",
+   "content": "Decision D-210: media-session backoff base set to 120ms (flag --backoff-ms); the earlier value 8ms no longer applies"
+  },
+  {
+   "key": "c10.why",
+   "kind": "fact",
+   "content": "Changed media-session backoff base from 8ms to 120ms because a postmortem named the old value as the trigger"
+  },
+  {
+   "key": "c10.fail",
+   "kind": "fact",
+   "content": "The media-session backfill failed last time with a DNS lookup that never resolved"
+  },
+  {
+   "key": "c10.who",
+   "kind": "fact",
+   "content": "omp-3 built the metrics export of the media-session"
+  },
+  {
+   "key": "c10.hand",
+   "kind": "open_thread",
+   "content": "Handoff from gemini-4: media-session work is unfinished; next step is to re-record the fixture"
+  },
+  {
+   "key": "c10.date",
+   "kind": "fact",
+   "content": "2026-10-01: media-session was frozen for the audit"
+  },
+  {
+   "key": "c10.job",
+   "kind": "structure",
+   "content": "The bekzuzu-sync job runs inside the media-session"
+  },
+  {
+   "key": "c10.own",
+   "kind": "structure",
+   "content": "The media-session is maintained by agent codex-2"
+  },
+  {
+   "key": "c10.tr",
+   "kind": "fact",
+   "content": "Karar K-110: medya oturum için geri çekilme tabanı 120ms olarak belirlendi"
+  },
+  {
+   "key": "c11.cfg0",
+   "kind": "fact",
+   "content": "Decision D-111: billing-scheduler heartbeat interval set to 3s (flag --heartbeat-sec)",
+   "supersededBy": "c11.cfg1"
+  },
+  {
+   "key": "c11.cfg1",
+   "kind": "fact",
+   "content": "Decision D-211: billing-scheduler heartbeat interval set to 120s (flag --heartbeat-sec); the earlier value 3s no longer applies"
+  },
+  {
+   "key": "c11.why",
+   "kind": "fact",
+   "content": "Changed billing-scheduler heartbeat interval from 3s to 120s because the old value was a guess from the prototype"
+  },
+  {
+   "key": "c11.fail",
+   "kind": "fact",
+   "content": "The billing-scheduler deploy failed last time with a port already bound by a stale process"
+  },
+  {
+   "key": "c11.who",
+   "kind": "fact",
+   "content": "hermes-5 wrote the config reload of the billing-scheduler"
+  },
+  {
+   "key": "c11.hand",
+   "kind": "open_thread",
+   "content": "Handoff from omp-3: billing-scheduler work is unfinished; next step is to rotate the credentials"
+  },
+  {
+   "key": "c11.date",
+   "kind": "fact",
+   "content": "2026-09-09: billing-scheduler got a second replica"
+  },
+  {
+   "key": "c11.job",
+   "kind": "structure",
+   "content": "The pelxamor-sync job runs inside the billing-scheduler"
+  },
+  {
+   "key": "c11.own",
+   "kind": "structure",
+   "content": "The billing-scheduler is maintained by agent codex-2"
+  },
+  {
+   "key": "c11.tr",
+   "kind": "fact",
+   "content": "Karar K-111: fatura zamanlayıcı için nabız aralığı 120s olarak belirlendi"
+  },
+  {
+   "key": "c12.cfg0",
+   "kind": "fact",
+   "content": "Decision D-112: media-queue worker concurrency set to 8 (flag --workers)",
+   "supersededBy": "c12.cfg1"
+  },
+  {
+   "key": "c12.cfg1",
+   "kind": "fact",
+   "content": "Decision D-212: media-queue worker concurrency set to 250 (flag --workers); the earlier value 8 no longer applies"
+  },
+  {
+   "key": "c12.why",
+   "kind": "fact",
+   "content": "Changed media-queue worker concurrency from 8 to 250 because the finance export needed a wider margin"
+  },
+  {
+   "key": "c12.fail",
+   "kind": "fact",
+   "content": "The media-queue rollout failed last time with an out-of-memory kill at the 2 GB limit"
+  },
+  {
+   "key": "c12.who",
+   "kind": "fact",
+   "content": "omp-3 built the chunk resume of the media-queue"
+  },
+  {
+   "key": "c12.hand",
+   "kind": "open_thread",
+   "content": "Handoff from claude-1: media-queue work is unfinished; next step is to rotate the credentials"
+  },
+  {
+   "key": "c12.date",
+   "kind": "fact",
+   "content": "2026-09-04: media-queue got a second replica"
+  },
+  {
+   "key": "c12.job",
+   "kind": "structure",
+   "content": "The xalinfa-sync job runs inside the media-queue"
+  },
+  {
+   "key": "c12.own",
+   "kind": "structure",
+   "content": "The media-queue is maintained by agent hermes-5"
+  },
+  {
+   "key": "c12.tr",
+   "kind": "fact",
+   "content": "Karar K-112: medya kuyruk için eşzamanlı işçi sayısı 250 olarak belirlendi"
+  },
+  {
+   "key": "c13.cfg0",
+   "kind": "fact",
+   "content": "Decision D-113: mail-indexer worker concurrency set to 4 (flag --workers)",
+   "supersededBy": "c13.cfg1"
+  },
+  {
+   "key": "c13.cfg1",
+   "kind": "fact",
+   "content": "Decision D-213: mail-indexer worker concurrency set to 30 (flag --workers); the earlier value 4 no longer applies"
+  },
+  {
+   "key": "c13.why",
+   "kind": "fact",
+   "content": "Changed mail-indexer worker concurrency from 4 to 30 because the new broker handles more than the old one did"
+  },
+  {
+   "key": "c13.fail",
+   "kind": "fact",
+   "content": "The mail-indexer replay failed last time with a revoked API key"
+  },
+  {
+   "key": "c13.who",
+   "kind": "fact",
+   "content": "codex-2 wrote the dead-letter routing of the mail-indexer"
+  },
+  {
+   "key": "c13.hand",
+   "kind": "open_thread",
+   "content": "Handoff from claude-1: mail-indexer work is unfinished; next step is to write the rollback note"
+  },
+  {
+   "key": "c13.date",
+   "kind": "fact",
+   "content": "2026-09-20: mail-indexer went through its first load test"
+  },
+  {
+   "key": "c13.job",
+   "kind": "structure",
+   "content": "The vartisro-sync job runs inside the mail-indexer"
+  },
+  {
+   "key": "c13.own",
+   "kind": "structure",
+   "content": "The mail-indexer is maintained by agent codex-2"
+  },
+  {
+   "key": "c13.tr",
+   "kind": "fact",
+   "content": "Karar K-113: posta dizin için eşzamanlı işçi sayısı 30 olarak belirlendi"
+  },
+  {
+   "key": "c14.cfg0",
+   "kind": "fact",
+   "content": "Decision D-114: mail-cache log retention set to 10d (flag --retain-days)",
+   "supersededBy": "c14.cfg1"
+  },
+  {
+   "key": "c14.cfg1",
+   "kind": "fact",
+   "content": "Decision D-214: mail-cache log retention set to 250d (flag --retain-days); the earlier value 10d no longer applies"
+  },
+  {
+   "key": "c14.why",
+   "kind": "fact",
+   "content": "Changed mail-cache log retention from 10d to 250d because a postmortem named the old value as the trigger"
+  },
+  {
+   "key": "c14.fail",
+   "kind": "fact",
+   "content": "The mail-cache rollout failed last time with a poisoned message that crashed every worker"
+  },
+  {
+   "key": "c14.who",
+   "kind": "fact",
+   "content": "omp-3 implemented the dry-run switch of the mail-cache"
+  },
+  {
+   "key": "c14.hand",
+   "kind": "open_thread",
+   "content": "Handoff from claude-1: mail-cache work is unfinished; next step is to re-record the fixture"
+  },
+  {
+   "key": "c14.date",
+   "kind": "fact",
+   "content": "2026-09-14: mail-cache moved to the new broker"
+  },
+  {
+   "key": "c14.job",
+   "kind": "structure",
+   "content": "The bekvarxa-sync job runs inside the mail-cache"
+  },
+  {
+   "key": "c14.own",
+   "kind": "structure",
+   "content": "The mail-cache is maintained by agent omp-3"
+  },
+  {
+   "key": "c14.tr",
+   "kind": "fact",
+   "content": "Karar K-114: posta önbellek için kayıt saklama süresi 250d olarak belirlendi"
+  },
+  {
+   "key": "c15.cfg0",
+   "kind": "fact",
+   "content": "Decision D-115: billing-migrator retry limit set to 45 (flag --max-retries)",
+   "supersededBy": "c15.cfg1"
+  },
+  {
+   "key": "c15.cfg1",
+   "kind": "fact",
+   "content": "Decision D-215: billing-migrator retry limit set to 2 (flag --max-retries); the earlier value 45 no longer applies"
+  },
+  {
+   "key": "c15.why",
+   "kind": "fact",
+   "content": "Changed billing-migrator retry limit from 45 to 2 because a load test showed the old value wasted half the capacity"
+  },
+  {
+   "key": "c15.fail",
+   "kind": "fact",
+   "content": "The billing-migrator backfill failed last time with a clock skew of nine minutes"
+  },
+  {
+   "key": "c15.who",
+   "kind": "fact",
+   "content": "hermes-5 reviewed and merged the audit trail of the billing-migrator"
+  },
+  {
+   "key": "c15.hand",
+   "kind": "open_thread",
+   "content": "Handoff from hermes-5: billing-migrator work is unfinished; next step is to pin the dependency"
+  },
+  {
+   "key": "c15.date",
+   "kind": "fact",
+   "content": "2026-09-18: billing-migrator lost its staging copy"
+  },
+  {
+   "key": "c15.job",
+   "kind": "structure",
+   "content": "The varkelkel-sync job runs inside the billing-migrator"
+  },
+  {
+   "key": "c15.own",
+   "kind": "structure",
+   "content": "The billing-migrator is maintained by agent hermes-5"
+  },
+  {
+   "key": "c15.tr",
+   "kind": "fact",
+   "content": "Karar K-115: fatura taşıma için yeniden deneme sınırı 2 olarak belirlendi"
+  },
+  {
+   "key": "c16.cfg0",
+   "kind": "fact",
+   "content": "Decision D-116: media-cache rate limit set to 45 (flag --rps)",
+   "supersededBy": "c16.cfg1"
+  },
+  {
+   "key": "c16.cfg1",
+   "kind": "fact",
+   "content": "Decision D-216: media-cache rate limit set to 10 (flag --rps); the earlier value 45 no longer applies"
+  },
+  {
+   "key": "c16.why",
+   "kind": "fact",
+   "content": "Changed media-cache rate limit from 45 to 10 because support tickets traced slow replies to the old setting"
+  },
+  {
+   "key": "c16.fail",
+   "kind": "fact",
+   "content": "The media-cache rebuild failed last time with a clock skew of nine minutes"
+  },
+  {
+   "key": "c16.who",
+   "kind": "fact",
+   "content": "hermes-5 implemented the bulk import path of the media-cache"
+  },
+  {
+   "key": "c16.hand",
+   "kind": "open_thread",
+   "content": "Handoff from codex-2: media-cache work is unfinished; next step is to rerun the dry import"
+  },
+  {
+   "key": "c16.date",
+   "kind": "fact",
+   "content": "2026-10-17: media-cache moved to the new broker"
+  },
+  {
+   "key": "c16.job",
+   "kind": "structure",
+   "content": "The bekrodun-sync job runs inside the media-cache"
+  },
+  {
+   "key": "c16.own",
+   "kind": "structure",
+   "content": "The media-cache is maintained by agent claude-1"
+  },
+  {
+   "key": "c16.tr",
+   "kind": "fact",
+   "content": "Karar K-116: medya önbellek için hız sınırı 10 olarak belirlendi"
+  },
+  {
+   "key": "c17.cfg0",
+   "kind": "fact",
+   "content": "Decision D-117: media-uploader entry lifetime set to 30s (flag --ttl-sec)",
+   "supersededBy": "c17.cfg1"
+  },
+  {
+   "key": "c17.cfg1",
+   "kind": "fact",
+   "content": "Decision D-217: media-uploader entry lifetime set to 120s (flag --ttl-sec); the earlier value 30s no longer applies"
+  },
+  {
+   "key": "c17.why",
+   "kind": "fact",
+   "content": "Changed media-uploader entry lifetime from 30s to 120s because the old value was a guess from the prototype"
+  },
+  {
+   "key": "c17.fail",
+   "kind": "fact",
+   "content": "The media-uploader nightly run failed last time with a lock timeout on the shared sqlite file"
+  },
+  {
+   "key": "c17.who",
+   "kind": "fact",
+   "content": "codex-2 wrote the health endpoint of the media-uploader"
+  },
+  {
+   "key": "c17.hand",
+   "kind": "open_thread",
+   "content": "Handoff from omp-3: media-uploader work is unfinished; next step is to add the missing index"
+  },
+  {
+   "key": "c17.date",
+   "kind": "fact",
+   "content": "2026-10-26: media-uploader rolled back after a bad deploy"
+  },
+  {
+   "key": "c17.job",
+   "kind": "structure",
+   "content": "The pelfamor-sync job runs inside the media-uploader"
+  },
+  {
+   "key": "c17.own",
+   "kind": "structure",
+   "content": "The media-uploader is maintained by agent omp-3"
+  },
+  {
+   "key": "c17.tr",
+   "kind": "fact",
+   "content": "Karar K-117: medya yükleyici için kayıt ömrü 120s olarak belirlendi"
+  },
+  {
+   "key": "c18.cfg0",
+   "kind": "fact",
+   "content": "Decision D-118: media-migrator retry limit set to 4 (flag --max-retries)",
+   "supersededBy": "c18.cfg1"
+  },
+  {
+   "key": "c18.cfg1",
+   "kind": "fact",
+   "content": "Decision D-218: media-migrator retry limit set to 3 (flag --max-retries); the earlier value 4 no longer applies"
+  },
+  {
+   "key": "c18.why",
+   "kind": "fact",
+   "content": "Changed media-migrator retry limit from 4 to 3 because a postmortem named the old value as the trigger"
+  },
+  {
+   "key": "c18.fail",
+   "kind": "fact",
+   "content": "The media-migrator rollout failed last time with a poisoned message that crashed every worker"
+  },
+  {
+   "key": "c18.who",
+   "kind": "fact",
+   "content": "gemini-4 built the priority lanes of the media-migrator"
+  },
+  {
+   "key": "c18.hand",
+   "kind": "open_thread",
+   "content": "Handoff from hermes-5: media-migrator work is unfinished; next step is to delete the stale lock file"
+  },
+  {
+   "key": "c18.date",
+   "kind": "fact",
+   "content": "2026-09-28: media-migrator moved to the new broker"
+  },
+  {
+   "key": "c18.job",
+   "kind": "structure",
+   "content": "The xazuxa-sync job runs inside the media-migrator"
+  },
+  {
+   "key": "c18.own",
+   "kind": "structure",
+   "content": "The media-migrator is maintained by agent omp-3"
+  },
+  {
+   "key": "c18.tr",
+   "kind": "fact",
+   "content": "Karar K-118: medya taşıma için yeniden deneme sınırı 3 olarak belirlendi"
+  },
+  {
+   "key": "c19.cfg0",
+   "kind": "fact",
+   "content": "Decision D-119: mail-session entry lifetime set to 2s (flag --ttl-sec)",
+   "supersededBy": "c19.cfg1"
+  },
+  {
+   "key": "c19.cfg1",
+   "kind": "fact",
+   "content": "Decision D-219: mail-session entry lifetime set to 4s (flag --ttl-sec); the earlier value 2s no longer applies"
+  },
+  {
+   "key": "c19.why",
+   "kind": "fact",
+   "content": "Changed mail-session entry lifetime from 2s to 4s because the new broker handles more than the old one did"
+  },
+  {
+   "key": "c19.fail",
+   "kind": "fact",
+   "content": "The mail-session rebuild failed last time with a proxy that dropped idle connections"
+  },
+  {
+   "key": "c19.who",
+   "kind": "fact",
+   "content": "hermes-5 reviewed and merged the idempotency keys of the mail-session"
+  },
+  {
+   "key": "c19.hand",
+   "kind": "open_thread",
+   "content": "Handoff from gemini-4: mail-session work is unfinished; next step is to split the oversized batch"
+  },
+  {
+   "key": "c19.date",
+   "kind": "fact",
+   "content": "2026-09-22: mail-session moved to the new broker"
+  },
+  {
+   "key": "c19.job",
+   "kind": "structure",
+   "content": "The morroro-sync job runs inside the mail-session"
+  },
+  {
+   "key": "c19.own",
+   "kind": "structure",
+   "content": "The mail-session is maintained by agent hermes-5"
+  },
+  {
+   "key": "c19.tr",
+   "kind": "fact",
+   "content": "Karar K-119: posta oturum için kayıt ömrü 4s olarak belirlendi"
+  },
+  {
+   "key": "c20.cfg0",
+   "kind": "fact",
+   "content": "Decision D-120: media-indexer payload cap set to 2KB (flag --max-bytes)",
+   "supersededBy": "c20.cfg1"
+  },
+  {
+   "key": "c20.cfg1",
+   "kind": "fact",
+   "content": "Decision D-220: media-indexer payload cap set to 12KB (flag --max-bytes); the earlier value 2KB no longer applies"
+  },
+  {
+   "key": "c20.why",
+   "kind": "fact",
+   "content": "Changed media-indexer payload cap from 2KB to 12KB because the old value was a guess from the prototype"
+  },
+  {
+   "key": "c20.fail",
+   "kind": "fact",
+   "content": "The media-indexer rollout failed last time with a corrupted checkpoint file"
+  },
+  {
+   "key": "c20.who",
+   "kind": "fact",
+   "content": "claude-1 wrote the schema validation of the media-indexer"
+  },
+  {
+   "key": "c20.hand",
+   "kind": "open_thread",
+   "content": "Handoff from gemini-4: media-indexer work is unfinished; next step is to add the missing index"
+  },
+  {
+   "key": "c20.date",
+   "kind": "fact",
+   "content": "2026-10-15: media-indexer switched to the v2 schema"
+  },
+  {
+   "key": "c20.job",
+   "kind": "structure",
+   "content": "The duntispel-sync job runs inside the media-indexer"
+  },
+  {
+   "key": "c20.own",
+   "kind": "structure",
+   "content": "The media-indexer is maintained by agent omp-3"
+  },
+  {
+   "key": "c20.tr",
+   "kind": "fact",
+   "content": "Karar K-120: medya dizin için yük üst sınırı 12KB olarak belirlendi"
+  },
+  {
+   "key": "c21.cfg0",
+   "kind": "fact",
+   "content": "Decision D-121: mail-migrator worker concurrency set to 5 (flag --workers)",
+   "supersededBy": "c21.cfg1"
+  },
+  {
+   "key": "c21.cfg1",
+   "kind": "fact",
+   "content": "Decision D-221: mail-migrator worker concurrency set to 250 (flag --workers); the earlier value 5 no longer applies"
+  },
+  {
+   "key": "c21.why",
+   "kind": "fact",
+   "content": "Changed mail-migrator worker concurrency from 5 to 250 because memory use doubled at the old setting"
+  },
+  {
+   "key": "c21.fail",
+   "kind": "fact",
+   "content": "The mail-migrator replay failed last time with an expired signing certificate"
+  },
+  {
+   "key": "c21.who",
+   "kind": "fact",
+   "content": "gemini-4 implemented the graceful drain of the mail-migrator"
+  },
+  {
+   "key": "c21.hand",
+   "kind": "open_thread",
+   "content": "Handoff from omp-3: mail-migrator work is unfinished; next step is to delete the stale lock file"
+  },
+  {
+   "key": "c21.date",
+   "kind": "fact",
+   "content": "2026-09-21: mail-migrator went through its first load test"
+  },
+  {
+   "key": "c21.job",
+   "kind": "structure",
+   "content": "The morzudun-sync job runs inside the mail-migrator"
+  },
+  {
+   "key": "c21.own",
+   "kind": "structure",
+   "content": "The mail-migrator is maintained by agent claude-1"
+  },
+  {
+   "key": "c21.tr",
+   "kind": "fact",
+   "content": "Karar K-121: posta taşıma için eşzamanlı işçi sayısı 250 olarak belirlendi"
+  },
+  {
+   "key": "c22.cfg0",
+   "kind": "fact",
+   "content": "Decision D-122: billing-cache batch size set to 20 (flag --batch-size)",
+   "supersededBy": "c22.cfg1"
+  },
+  {
+   "key": "c22.cfg1",
+   "kind": "fact",
+   "content": "Decision D-222: billing-cache batch size set to 15 (flag --batch-size); the earlier value 20 no longer applies"
+  },
+  {
+   "key": "c22.why",
+   "kind": "fact",
+   "content": "Changed billing-cache batch size from 20 to 15 because the new broker handles more than the old one did"
+  },
+  {
+   "key": "c22.fail",
+   "kind": "fact",
+   "content": "The billing-cache replay failed last time with a revoked API key"
+  },
+  {
+   "key": "c22.who",
+   "kind": "fact",
+   "content": "claude-1 reviewed and merged the metrics export of the billing-cache"
+  },
+  {
+   "key": "c22.hand",
+   "kind": "open_thread",
+   "content": "Handoff from codex-2: billing-cache work is unfinished; next step is to split the oversized batch"
+  },
+  {
+   "key": "c22.date",
+   "kind": "fact",
+   "content": "2026-10-02: billing-cache switched to the v2 schema"
+  },
+  {
+   "key": "c22.job",
+   "kind": "structure",
+   "content": "The bekrozu-sync job runs inside the billing-cache"
+  },
+  {
+   "key": "c22.own",
+   "kind": "structure",
+   "content": "The billing-cache is maintained by agent hermes-5"
+  },
+  {
+   "key": "c22.tr",
+   "kind": "fact",
+   "content": "Karar K-122: fatura önbellek için toplu iş boyutu 15 olarak belirlendi"
+  },
+  {
+   "key": "c23.cfg0",
+   "kind": "fact",
+   "content": "Decision D-123: mail-reporter payload cap set to 120KB (flag --max-bytes)",
+   "supersededBy": "c23.cfg1"
+  },
+  {
+   "key": "c23.cfg1",
+   "kind": "fact",
+   "content": "Decision D-223: mail-reporter payload cap set to 12KB (flag --max-bytes); the earlier value 120KB no longer applies"
+  },
+  {
+   "key": "c23.why",
+   "kind": "fact",
+   "content": "Changed mail-reporter payload cap from 120KB to 12KB because memory use doubled at the old setting"
+  },
+  {
+   "key": "c23.fail",
+   "kind": "fact",
+   "content": "The mail-reporter rollout failed last time with a revoked API key"
+  },
+  {
+   "key": "c23.who",
+   "kind": "fact",
+   "content": "omp-3 built the config reload of the mail-reporter"
+  },
+  {
+   "key": "c23.hand",
+   "kind": "open_thread",
+   "content": "Handoff from hermes-5: mail-reporter work is unfinished; next step is to write the rollback note"
+  },
+  {
+   "key": "c23.date",
+   "kind": "fact",
+   "content": "2026-09-08: mail-reporter went through its first load test"
+  },
+  {
+   "key": "c23.job",
+   "kind": "structure",
+   "content": "The tistiszu-sync job runs inside the mail-reporter"
+  },
+  {
+   "key": "c23.own",
+   "kind": "structure",
+   "content": "The mail-reporter is maintained by agent claude-1"
+  },
+  {
+   "key": "c23.tr",
+   "kind": "fact",
+   "content": "Karar K-123: posta rapor için yük üst sınırı 12KB olarak belirlendi"
+  },
+  {
+   "key": "c24.cfg0",
+   "kind": "fact",
+   "content": "Decision D-124: billing-reporter rate limit set to 5 (flag --rps)",
+   "supersededBy": "c24.cfg1"
+  },
+  {
+   "key": "c24.cfg1",
+   "kind": "fact",
+   "content": "Decision D-224: billing-reporter rate limit set to 60 (flag --rps); the earlier value 5 no longer applies"
+  },
+  {
+   "key": "c24.why",
+   "kind": "fact",
+   "content": "Changed billing-reporter rate limit from 5 to 60 because the finance export needed a wider margin"
+  },
+  {
+   "key": "c24.fail",
+   "kind": "fact",
+   "content": "The billing-reporter replay failed last time with an out-of-memory kill at the 2 GB limit"
+  },
+  {
+   "key": "c24.who",
+   "kind": "fact",
+   "content": "gemini-4 built the chunk resume of the billing-reporter"
+  },
+  {
+   "key": "c24.hand",
+   "kind": "open_thread",
+   "content": "Handoff from hermes-5: billing-reporter work is unfinished; next step is to rotate the credentials"
+  },
+  {
+   "key": "c24.date",
+   "kind": "fact",
+   "content": "2026-10-04: billing-reporter lost its staging copy"
+  },
+  {
+   "key": "c24.job",
+   "kind": "structure",
+   "content": "The bekfaxa-sync job runs inside the billing-reporter"
+  },
+  {
+   "key": "c24.own",
+   "kind": "structure",
+   "content": "The billing-reporter is maintained by agent gemini-4"
+  },
+  {
+   "key": "c24.tr",
+   "kind": "fact",
+   "content": "Karar K-124: fatura rapor için hız sınırı 60 olarak belirlendi"
+  },
+  {
+   "key": "c25.cfg0",
+   "kind": "fact",
+   "content": "Decision D-125: media-gateway backoff base set to 4ms (flag --backoff-ms)",
+   "supersededBy": "c25.cfg1"
+  },
+  {
+   "key": "c25.cfg1",
+   "kind": "fact",
+   "content": "Decision D-225: media-gateway backoff base set to 120ms (flag --backoff-ms); the earlier value 4ms no longer applies"
+  },
+  {
+   "key": "c25.why",
+   "kind": "fact",
+   "content": "Changed media-gateway backoff base from 4ms to 120ms because memory use doubled at the old setting"
+  },
+  {
+   "key": "c25.fail",
+   "kind": "fact",
+   "content": "The media-gateway deploy failed last time with a corrupted checkpoint file"
+  },
+  {
+   "key": "c25.who",
+   "kind": "fact",
+   "content": "omp-3 wrote the dead-letter routing of the media-gateway"
+  },
+  {
+   "key": "c25.hand",
+   "kind": "open_thread",
+   "content": "Handoff from codex-2: media-gateway work is unfinished; next step is to re-record the fixture"
+  },
+  {
+   "key": "c25.date",
+   "kind": "fact",
+   "content": "2026-10-11: media-gateway rolled back after a bad deploy"
+  },
+  {
+   "key": "c25.job",
+   "kind": "structure",
+   "content": "The morduntis-sync job runs inside the media-gateway"
+  },
+  {
+   "key": "c25.own",
+   "kind": "structure",
+   "content": "The media-gateway is maintained by agent gemini-4"
+  },
+  {
+   "key": "c25.tr",
+   "kind": "fact",
+   "content": "Karar K-125: medya geçit için geri çekilme tabanı 120ms olarak belirlendi"
+  },
+  {
+   "key": "c26.cfg0",
+   "kind": "fact",
+   "content": "Decision D-126: billing-queue entry lifetime set to 30s (flag --ttl-sec)",
+   "supersededBy": "c26.cfg1"
+  },
+  {
+   "key": "c26.cfg1",
+   "kind": "fact",
+   "content": "Decision D-226: billing-queue entry lifetime set to 6s (flag --ttl-sec); the earlier value 30s no longer applies"
+  },
+  {
+   "key": "c26.why",
+   "kind": "fact",
+   "content": "Changed billing-queue entry lifetime from 30s to 6s because the finance export needed a wider margin"
+  },
+  {
+   "key": "c26.fail",
+   "kind": "fact",
+   "content": "The billing-queue rollout failed last time with an out-of-memory kill at the 2 GB limit"
+  },
+  {
+   "key": "c26.who",
+   "kind": "fact",
+   "content": "codex-2 implemented the dry-run switch of the billing-queue"
+  },
+  {
+   "key": "c26.hand",
+   "kind": "open_thread",
+   "content": "Handoff from codex-2: billing-queue work is unfinished; next step is to re-record the fixture"
+  },
+  {
+   "key": "c26.date",
+   "kind": "fact",
+   "content": "2026-10-05: billing-queue went through its first load test"
+  },
+  {
+   "key": "c26.job",
+   "kind": "structure",
+   "content": "The dundunzu-sync job runs inside the billing-queue"
+  },
+  {
+   "key": "c26.own",
+   "kind": "structure",
+   "content": "The billing-queue is maintained by agent claude-1"
+  },
+  {
+   "key": "c26.tr",
+   "kind": "fact",
+   "content": "Karar K-126: fatura kuyruk için kayıt ömrü 6s olarak belirlendi"
+  },
+  {
+   "key": "c27.cfg0",
+   "kind": "fact",
+   "content": "Decision D-127: media-reporter retry limit set to 15 (flag --max-retries)",
+   "supersededBy": "c27.cfg1"
+  },
+  {
+   "key": "c27.cfg1",
+   "kind": "fact",
+   "content": "Decision D-227: media-reporter retry limit set to 500 (flag --max-retries); the earlier value 15 no longer applies"
+  },
+  {
+   "key": "c27.why",
+   "kind": "fact",
+   "content": "Changed media-reporter retry limit from 15 to 500 because the finance export needed a wider margin"
+  },
+  {
+   "key": "c27.fail",
+   "kind": "fact",
+   "content": "The media-reporter replay failed last time with a port already bound by a stale process"
+  },
+  {
+   "key": "c27.who",
+   "kind": "fact",
+   "content": "omp-3 built the audit trail of the media-reporter"
+  },
+  {
+   "key": "c27.hand",
+   "kind": "open_thread",
+   "content": "Handoff from omp-3: media-reporter work is unfinished; next step is to rotate the credentials"
+  },
+  {
+   "key": "c27.date",
+   "kind": "fact",
+   "content": "2026-09-19: media-reporter switched to the v2 schema"
+  },
+  {
+   "key": "c27.job",
+   "kind": "structure",
+   "content": "The bekropel-sync job runs inside the media-reporter"
+  },
+  {
+   "key": "c27.own",
+   "kind": "structure",
+   "content": "The media-reporter is maintained by agent gemini-4"
+  },
+  {
+   "key": "c27.tr",
+   "kind": "fact",
+   "content": "Karar K-127: medya rapor için yeniden deneme sınırı 500 olarak belirlendi"
+  },
+  {
+   "key": "c28.cfg0",
+   "kind": "fact",
+   "content": "Decision D-128: billing-notifier request timeout set to 15ms (flag --timeout-ms)",
+   "supersededBy": "c28.cfg1"
+  },
+  {
+   "key": "c28.cfg1",
+   "kind": "fact",
+   "content": "Decision D-228: billing-notifier request timeout set to 120ms (flag --timeout-ms); the earlier value 15ms no longer applies"
+  },
+  {
+   "key": "c28.why",
+   "kind": "fact",
+   "content": "Changed billing-notifier request timeout from 15ms to 120ms because the new broker handles more than the old one did"
+  },
+  {
+   "key": "c28.fail",
+   "kind": "fact",
+   "content": "The billing-notifier rebuild failed last time with a poisoned message that crashed every worker"
+  },
+  {
+   "key": "c28.who",
+   "kind": "fact",
+   "content": "claude-1 wrote the bulk import path of the billing-notifier"
+  },
+  {
+   "key": "c28.hand",
+   "kind": "open_thread",
+   "content": "Handoff from claude-1: billing-notifier work is unfinished; next step is to add the missing index"
+  },
+  {
+   "key": "c28.date",
+   "kind": "fact",
+   "content": "2026-10-08: billing-notifier was frozen for the audit"
+  },
+  {
+   "key": "c28.job",
+   "kind": "structure",
+   "content": "The rodunzu-sync job runs inside the billing-notifier"
+  },
+  {
+   "key": "c28.own",
+   "kind": "structure",
+   "content": "The billing-notifier is maintained by agent omp-3"
+  },
+  {
+   "key": "c28.tr",
+   "kind": "fact",
+   "content": "Karar K-128: fatura bildirim için istek zaman aşımı 120ms olarak belirlendi"
+  },
+  {
+   "key": "c29.cfg0",
+   "kind": "fact",
+   "content": "Decision D-129: media-scheduler request timeout set to 8ms (flag --timeout-ms)",
+   "supersededBy": "c29.cfg1"
+  },
+  {
+   "key": "c29.cfg1",
+   "kind": "fact",
+   "content": "Decision D-229: media-scheduler request timeout set to 25ms (flag --timeout-ms); the earlier value 8ms no longer applies"
+  },
+  {
+   "key": "c29.why",
+   "kind": "fact",
+   "content": "Changed media-scheduler request timeout from 8ms to 25ms because memory use doubled at the old setting"
+  },
+  {
+   "key": "c29.fail",
+   "kind": "fact",
+   "content": "The media-scheduler rollout failed last time with a poisoned message that crashed every worker"
+  },
+  {
+   "key": "c29.who",
+   "kind": "fact",
+   "content": "omp-3 built the health endpoint of the media-scheduler"
+  },
+  {
+   "key": "c29.hand",
+   "kind": "open_thread",
+   "content": "Handoff from claude-1: media-scheduler work is unfinished; next step is to re-record the fixture"
+  },
+  {
+   "key": "c29.date",
+   "kind": "fact",
+   "content": "2026-09-25: media-scheduler lost its staging copy"
+  },
+  {
+   "key": "c29.job",
+   "kind": "structure",
+   "content": "The dundunbek-sync job runs inside the media-scheduler"
+  },
+  {
+   "key": "c29.own",
+   "kind": "structure",
+   "content": "The media-scheduler is maintained by agent codex-2"
+  },
+  {
+   "key": "c29.tr",
+   "kind": "fact",
+   "content": "Karar K-129: medya zamanlayıcı için istek zaman aşımı 25ms olarak belirlendi"
+  },
+  {
+   "key": "n00",
+   "kind": "fact",
+   "content": "Tests run with node --test and finish in under a minute"
+  },
+  {
+   "key": "n01",
+   "kind": "fact",
+   "content": "Release notes live in CHANGELOG.md under Unreleased"
+  },
+  {
+   "key": "n02",
+   "kind": "fact",
+   "content": "The CI matrix covers Node 22 and Node 24"
+  },
+  {
+   "key": "n03",
+   "kind": "fact",
+   "content": "Commits are small and use imperative subjects"
+  },
+  {
+   "key": "n04",
+   "kind": "fact",
+   "content": "Secrets are never written to the ledger payload"
+  },
+  {
+   "key": "n05",
+   "kind": "fact",
+   "content": "The docs site is built from the docs folder"
+  },
+  {
+   "key": "n06",
+   "kind": "fact",
+   "content": "Lint is run before every push by the pre-push hook"
+  },
+  {
+   "key": "n07",
+   "kind": "fact",
+   "content": "Pull requests need one approving review"
+  },
+  {
+   "key": "n08",
+   "kind": "fact",
+   "content": "The staging database is wiped every Sunday"
+  },
+  {
+   "key": "n09",
+   "kind": "fact",
+   "content": "Feature flags are read at start-up, not per request"
+  },
+  {
+   "key": "n10",
+   "kind": "fact",
+   "content": "Dashboards are owned by the platform team"
+  },
+  {
+   "key": "n11",
+   "kind": "fact",
+   "content": "The on-call rota changes on Mondays"
+  },
+  {
+   "key": "n12",
+   "kind": "fact",
+   "content": "Container images are pinned by digest"
+  },
+  {
+   "key": "n13",
+   "kind": "fact",
+   "content": "Backups are verified weekly by a restore drill"
+  },
+  {
+   "key": "n14",
+   "kind": "fact",
+   "content": "Public API errors always carry a request id"
+  },
+  {
+   "key": "n15",
+   "kind": "fact",
+   "content": "Prefer small modules over shared utility folders"
+  },
+  {
+   "key": "n16",
+   "kind": "fact",
+   "content": "Time is stored in UTC and shown in local time"
+  },
+  {
+   "key": "n17",
+   "kind": "fact",
+   "content": "Every migration has a down step"
+  },
+  {
+   "key": "n18",
+   "kind": "fact",
+   "content": "Local development uses a single-node broker"
+  },
+  {
+   "key": "n19",
+   "kind": "fact",
+   "content": "Load tests run against the staging cluster only"
+  },
+  {
+   "key": "n20",
+   "kind": "fact",
+   "content": "Error budgets are reviewed monthly"
+  },
+  {
+   "key": "n21",
+   "kind": "fact",
+   "content": "The wiki is read-only; edits go through pull requests"
+  },
+  {
+   "key": "n22",
+   "kind": "fact",
+   "content": "Vendor credentials rotate every ninety days"
+  },
+  {
+   "key": "n23",
+   "kind": "fact",
+   "content": "Alerts page only for customer-facing impact"
+  },
+  {
+   "key": "n24",
+   "kind": "fact",
+   "content": "Third-party SDKs are wrapped behind an adapter"
+  },
+  {
+   "key": "n25",
+   "kind": "fact",
+   "content": "Integration fixtures are recorded, not hand-written"
+  },
+  {
+   "key": "n26",
+   "kind": "fact",
+   "content": "Logs are structured JSON with a trace id"
+  },
+  {
+   "key": "n27",
+   "kind": "fact",
+   "content": "Dependabot updates are batched on Fridays"
+  },
+  {
+   "key": "n28",
+   "kind": "fact",
+   "content": "The monorepo uses workspaces with a single lockfile"
+  },
+  {
+   "key": "n29",
+   "kind": "fact",
+   "content": "Design reviews happen before work on a new service starts"
+  },
+  {
+   "key": "n30",
+   "kind": "fact",
+   "content": "Proje arşivi her ay sonunda yedeklenir"
+  },
+  {
+   "key": "n31",
+   "kind": "fact",
+   "content": "Sürüm notları İngilizce yazılır"
+  },
+  {
+   "key": "n32",
+   "kind": "fact",
+   "content": "Üretim ortamına cuma günleri dağıtım yapılmaz"
+  },
+  {
+   "key": "n33",
+   "kind": "fact",
+   "content": "Kod incelemesi en az bir kişiyle yapılır"
+  },
+  {
+   "key": "n34",
+   "kind": "fact",
+   "content": "Hata kayıtları otuz gün saklanır"
+  },
+  {
+   "key": "n35",
+   "kind": "fact",
+   "content": "Gizli anahtarlar defter yüküne yazılmaz"
+  }
+ ]
+}

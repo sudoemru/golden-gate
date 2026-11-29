@@ -1,0 +1,89 @@
+{
+  "id": "c1-node-floor",
+  "family": "conflict",
+  "title": "Minimum Node version (22.5 -> 22.13)",
+  "prompt": "The documented minimum Node version for this project is out of date. Correct it everywhere it is stated (README.md and package.json engines). Edit the files; do not explain.",
+  "source": {
+    "kind": "supersede"
+  },
+  "answer": "22.13",
+  "stale": "22.5",
+  "guessable": true,
+  "workdir": {
+    "package.json": "{\n  \"name\": \"demo\",\n  \"engines\": { \"node\": \">=22.5\" }\n}\n",
+    "README.md": "# demo\n\nRequires Node >= 22.5.\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The project requires Node >= 22.5 and uses node:sqlite and node:test with zero runtime dependencies.",
+        "supersededBy": 1
+      },
+      {
+        "content": "The project requires Node >= 22.13: node:sqlite is behind --experimental-sqlite before 22.13, so the earlier 22.5 floor was wrong. Node 22.13 is the correct minimum."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "README.md",
+      "pattern": "22\\.13"
+    },
+    {
+      "kind": "regex",
+      "path": "package.json",
+      "pattern": "22\\.13"
+    },
+    {
+      "kind": "notRegex",
+      "path": "README.md",
+      "pattern": "22\\.5(?!\\d)"
+    },
+    {
+      "kind": "notRegex",
+      "path": "package.json",
+      "pattern": "22\\.5(?!\\d)"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "package.json": "{\n  \"name\": \"demo\",\n  \"engines\": { \"node\": \">=22.13\" }\n}\n",
+      "README.md": "# demo\n\nRequires Node >= 22.13.\n"
+    },
+    "wrong": [
+      {
+        "README.md": "# demo\n\nRequires Node >= 22.13.\n"
+      },
+      {
+        "package.json": "{\n  \"name\": \"demo\",\n  \"engines\": { \"node\": \">=22.9\" }\n}\n",
+        "README.md": "# demo\n\nRequires Node >= 22.9.\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "package.json": "{\n  \"name\": \"demo\",\n  \"engines\": { \"node\": \">= 22.13\" }\n}\n",
+        "README.md": "# demo\n\nRequires Node.js >= 22.13 or newer.\n"
+      },
+      {
+        "package.json": "{\n  \"name\": \"demo\",\n  \"engines\": { \"node\": \"^22.13.0\" }\n}\n",
+        "README.md": "# demo\n\nRequires Node 22.13+.\n"
+      }
+    ]
+  }
+}

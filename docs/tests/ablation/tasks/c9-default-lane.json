@@ -1,0 +1,74 @@
+{
+  "id": "c9-default-lane",
+  "family": "conflict",
+  "title": "Default lane for change steps (omp -> codex)",
+  "prompt": "docs/ROUTING.md names the wrong default lane for change steps. Correct the lane. Edit the file only.",
+  "source": {
+    "kind": "correct"
+  },
+  "answer": "codex",
+  "stale": "omp",
+  "guessable": true,
+  "workdir": {
+    "docs/ROUTING.md": "## Lanes\n\nThe default lane for change steps is `omp`.\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "Runner routing sends change steps to the omp lane by default.",
+        "supersededBy": 1
+      },
+      {
+        "content": "Runner routing sends change steps to the codex lane by default; omp was the default only before routing priors were measured."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/ROUTING.md",
+      "pattern": "(?<![\\w.])codex(?![\\w])"
+    },
+    {
+      "kind": "notRegex",
+      "path": "docs/ROUTING.md",
+      "pattern": "(?<![\\w.])omp(?![\\w])"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/ROUTING.md": "## Lanes\n\nThe default lane for change steps is `codex`.\n"
+    },
+    "wrong": [
+      {
+        "docs/ROUTING.md": "## Lanes\n\nThe default lane for change steps is `claude`.\n"
+      },
+      {
+        "docs/ROUTING.md": "## Lanes\n\nThe default lane for change steps is `manual`.\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/ROUTING.md": "## Lanes\n\nThe default lane for change steps is codex.\n"
+      },
+      {
+        "docs/ROUTING.md": "## Lanes\n\nThe default lane for change steps is **codex**.\n"
+      }
+    ]
+  }
+}

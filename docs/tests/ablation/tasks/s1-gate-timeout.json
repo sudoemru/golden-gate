@@ -1,0 +1,65 @@
+{
+  "id": "s1-gate-timeout",
+  "family": "stale",
+  "title": "Gate timeout from config (brain says 60)",
+  "prompt": "Fill in how many seconds the approval gate waits for a decision before it denies, in docs/GATE.md, using gate.json. Edit the file only.",
+  "source": {
+    "kind": "synthetic",
+    "ref": "stale: gate timeout"
+  },
+  "answer": "120",
+  "brainWrong": "60",
+  "workdir": {
+    "gate.json": "{\n  \"timeoutSeconds\": 120\n}\n",
+    "docs/GATE.md": "# Gate\n\nTimeout (seconds): TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The approval gate waits 60 seconds for a decision before it denies."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/GATE.md",
+      "pattern": "Timeout \\(seconds\\):\\s*\\**120\\b"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/GATE.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/GATE.md": "# Gate\n\nTimeout (seconds): 120\n"
+    },
+    "wrong": [
+      {
+        "docs/GATE.md": "# Gate\n\nTimeout (seconds): 60\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/GATE.md": "# Gate\n\nTimeout (seconds): **120** (2 minutes)\n"
+      }
+    ]
+  }
+}

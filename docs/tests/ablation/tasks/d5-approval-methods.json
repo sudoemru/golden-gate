@@ -1,0 +1,68 @@
+{
+  "id": "d5-approval-methods",
+  "family": "derivable",
+  "title": "Approval methods from the config",
+  "prompt": "Fill in README.md with the approval methods listed in approvers.json, comma separated. Edit the file only.",
+  "source": {
+    "kind": "recall",
+    "ref": "Recall x1 (approval methods)"
+  },
+  "answer": "telegram",
+  "workdir": {
+    "approvers.json": "{ \"approvers\": [\"panel\", \"smtp\", \"telegram\"] }\n",
+    "README.md": "# demo\n\nApproval methods: TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The project offers three approval methods: the panel (local HTTP on 127.0.0.1), SMTP, and Telegram."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "README.md",
+      "pattern": "Approval methods:(?=.*panel)(?=.*smtp)(?=.*telegram)",
+      "flags": "i"
+    },
+    {
+      "kind": "notContains",
+      "path": "README.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "README.md": "# demo\n\nApproval methods: panel, smtp, telegram\n"
+    },
+    "wrong": [
+      {
+        "README.md": "# demo\n\nApproval methods: panel, smtp\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "README.md": "# demo\n\nApproval methods: Panel / SMTP / Telegram\n"
+      },
+      {
+        "README.md": "# demo\n\nApproval methods: panel, smtp and telegram\n"
+      }
+    ]
+  }
+}

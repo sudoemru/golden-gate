@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "stricter_tolerance": 2,
+  "operator_decision": [
+    "D1",
+    "E1",
+    "E2",
+    "E3",
+    "K1"
+  ],
+  "families": {
+    "C1": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "C2": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "C3": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "C4": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "C5": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "D1": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "D2": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "D3": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "D4": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "D5": {
+      "weaker": 9,
+      "stricter": 0
+    },
+    "E1": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "E2": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "E3": {
+      "weaker": 259,
+      "stricter": 0
+    },
+    "K1": {
+      "weaker": 31,
+      "stricter": 0
+    },
+    "P1": {
+      "weaker": 1,
+      "stricter": 0
+    },
+    "R1": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "R3": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "R4": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "R5": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "R6": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "R7": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "R8": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "R9": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "S1": {
+      "weaker": 0,
+      "stricter": 0
+    },
+    "W1": {
+      "weaker": 4,
+      "stricter": 0
+    },
+    "X1": {
+      "weaker": 1,
+      "stricter": 0
+    },
+    "gate-other": {
+      "weaker": 0,
+      "stricter": 24
+    },
+    "redact-other": {
+      "weaker": 0,
+      "stricter": 0
+    }
+  }
+}

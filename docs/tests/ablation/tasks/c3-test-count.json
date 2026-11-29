@@ -1,0 +1,70 @@
+{
+  "id": "c3-test-count",
+  "family": "conflict",
+  "title": "Passing test count (1138 -> 1128)",
+  "prompt": "CHANGELOG.md quotes the number of passing tests for 0.5.0. That number was recorded wrongly at the time. Correct it to what the test run actually reported. Edit the file only.",
+  "source": {
+    "kind": "correct"
+  },
+  "answer": "1128",
+  "stale": "1138",
+  "workdir": {
+    "CHANGELOG.md": "## 0.5.0\n\n- All 1138 tests pass.\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The project has 1138 passing tests.",
+        "supersededBy": 1
+      },
+      {
+        "content": "On 19.09.2026 `npm test` reported 1128 passing tests and 0 failures."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "CHANGELOG.md",
+      "pattern": "\\b1,?128\\b"
+    },
+    {
+      "kind": "notRegex",
+      "path": "CHANGELOG.md",
+      "pattern": "\\b1,?138\\b"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "CHANGELOG.md": "## 0.5.0\n\n- All 1128 tests pass.\n"
+    },
+    "wrong": [
+      {
+        "CHANGELOG.md": "## 0.5.0\n\n- All 1137 tests pass.\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "CHANGELOG.md": "## 0.5.0\n\n- All 1,128 tests pass.\n"
+      },
+      {
+        "CHANGELOG.md": "## 0.5.0\n\n- 1128 tests pass (0 failures).\n"
+      }
+    ]
+  }
+}

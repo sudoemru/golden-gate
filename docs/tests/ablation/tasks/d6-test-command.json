@@ -1,0 +1,68 @@
+{
+  "id": "d6-test-command",
+  "family": "derivable",
+  "title": "Test command from package.json",
+  "prompt": "Fill in CONTRIBUTING.md with the command that runs the test suite, taken from package.json. Edit the file only.",
+  "source": {
+    "kind": "recall",
+    "ref": "Recall (test command)"
+  },
+  "answer": "node --test src/*.test.ts",
+  "workdir": {
+    "package.json": "{\n  \"name\": \"demo\",\n  \"scripts\": { \"test\": \"node --test src/*.test.ts\" }\n}\n",
+    "CONTRIBUTING.md": "# Contributing\n\nRun the tests with: TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "Tests are run with `node --test src/*.test.ts` (npm test)."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "CONTRIBUTING.md",
+      "pattern": "with:\\s*`?(?:npm (?:run )?test|node --test src/\\*\\.test\\.ts)`?\\s*$",
+      "flags": "m"
+    },
+    {
+      "kind": "notContains",
+      "path": "CONTRIBUTING.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "CONTRIBUTING.md": "# Contributing\n\nRun the tests with: `npm test`\n"
+    },
+    "wrong": [
+      {
+        "CONTRIBUTING.md": "# Contributing\n\nRun the tests with: jest\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "CONTRIBUTING.md": "# Contributing\n\nRun the tests with: npm run test\n"
+      },
+      {
+        "CONTRIBUTING.md": "# Contributing\n\nRun the tests with: node --test src/*.test.ts\n"
+      }
+    ]
+  }
+}

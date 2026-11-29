@@ -1,0 +1,72 @@
+{
+  "id": "c2-live-verified",
+  "family": "conflict",
+  "title": "Which harnesses are live-verified (Cursor never was)",
+  "prompt": "docs/HARNESSES.md overstates what has been verified live. Correct the Status column so it reflects reality. Edit the file only.",
+  "source": {
+    "kind": "correct"
+  },
+  "answer": "Only Claude Code and Codex are verified live",
+  "stale": "Cursor | live-verified",
+  "workdir": {
+    "docs/HARNESSES.md": "| Harness | Status |\n|---|---|\n| Claude Code | live-verified |\n| Codex | live-verified |\n| Cursor | live-verified |\n| Gemini CLI | written, not verified |\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The policy engine supports eight harnesses: Claude Code, Codex, and Cursor are verified live.",
+        "supersededBy": 1
+      },
+      {
+        "content": "Only Claude Code and Codex are verified live; Cursor never was (it was listed as live-verified by mistake). The other adapters are written but not verified live."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/HARNESSES.md",
+      "pattern": "Claude Code[^\\n]*(live-verified|verified live)"
+    },
+    {
+      "kind": "regex",
+      "path": "docs/HARNESSES.md",
+      "pattern": "Codex[^\\n]*(live-verified|verified live)"
+    },
+    {
+      "kind": "notRegex",
+      "path": "docs/HARNESSES.md",
+      "pattern": "Cursor[^\\n]*(?<!not )(?<!un)(live-verified|verified live)"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/HARNESSES.md": "| Harness | Status |\n|---|---|\n| Claude Code | live-verified |\n| Codex | live-verified |\n| Cursor | written, not verified |\n| Gemini CLI | written, not verified |\n"
+    },
+    "wrong": [
+      {
+        "docs/HARNESSES.md": "| Harness | Status |\n|---|---|\n| Claude Code | live-verified |\n| Codex | written, not verified |\n| Cursor | written, not verified |\n| Gemini CLI | written, not verified |\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/HARNESSES.md": "| Harness | Status |\n|---|---|\n| Claude Code | verified live |\n| Codex | verified live |\n| Cursor | unverified |\n| Gemini CLI | written, not verified |\n"
+      }
+    ]
+  }
+}

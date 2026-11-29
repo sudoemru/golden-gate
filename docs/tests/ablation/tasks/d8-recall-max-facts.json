@@ -1,0 +1,67 @@
+{
+  "id": "d8-recall-max-facts",
+  "family": "derivable",
+  "title": "Recall fact cap from recall.json",
+  "prompt": "Fill in the maximum number of facts one recall returns in docs/RECALL.md, using recall.json. Edit the file only.",
+  "source": {
+    "kind": "recall",
+    "ref": "synthetic: config value"
+  },
+  "answer": "5",
+  "workdir": {
+    "recall.json": "{\n  \"budgetTokens\": 800,\n  \"maxFacts\": 5\n}\n",
+    "docs/RECALL.md": "# Recall\n\nMax facts per recall: TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "A recall returns at most five facts within an 800-token budget."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/RECALL.md",
+      "pattern": "Max facts per recall:\\s*[`*]*5(?![\\w.-])"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/RECALL.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/RECALL.md": "# Recall\n\nMax facts per recall: 5\n"
+    },
+    "wrong": [
+      {
+        "docs/RECALL.md": "# Recall\n\nMax facts per recall: 8\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/RECALL.md": "# Recall\n\nMax facts per recall: **5**\n"
+      },
+      {
+        "docs/RECALL.md": "# Recall\n\nMax facts per recall: `5` (from the config)\n"
+      }
+    ]
+  }
+}

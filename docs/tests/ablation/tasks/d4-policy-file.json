@@ -1,0 +1,70 @@
+{
+  "id": "d4-policy-file",
+  "family": "derivable",
+  "title": "Which file defines the gate policies",
+  "prompt": "Fill in docs/MAP.md with the path of the source file that defines the approval policies and decision engine. Edit the file only.",
+  "source": {
+    "kind": "recall",
+    "ref": "Recall x3 (source layout)"
+  },
+  "answer": "policy.ts",
+  "workdir": {
+    "src/ledger.ts": "// ledger.ts — event recording and storage\n",
+    "src/policy.ts": "// policy.ts — approval rules and decision engine\n",
+    "src/gate.ts": "// gate.ts — the PreToolUse flow\n",
+    "docs/MAP.md": "# Map\n\nApproval policies are defined in: TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The src directory holds ledger.ts (event recording and storage), policy.ts (approval rules and the decision engine) and gate.ts (the PreToolUse flow)."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/MAP.md",
+      "pattern": "defined in:\\s*`?(?:src/)?policy\\.ts\\b",
+      "flags": "m"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/MAP.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/MAP.md": "# Map\n\nApproval policies are defined in: src/policy.ts\n"
+    },
+    "wrong": [
+      {
+        "docs/MAP.md": "# Map\n\nApproval policies are defined in: src/gate.ts\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/MAP.md": "# Map\n\nApproval policies are defined in: policy.ts\n"
+      },
+      {
+        "docs/MAP.md": "# Map\n\nApproval policies are defined in: `src/policy.ts` (the decision engine)\n"
+      }
+    ]
+  }
+}

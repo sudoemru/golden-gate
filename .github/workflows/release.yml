@@ -1,0 +1,81 @@
+name: release
+
+# On a v* tag: install, typecheck, build, test, release:check, pack, SHA256SUMS,
+# GitHub release (tgz + SHA256SUMS + install.sh + install.ps1), and — only when an
+# NPM_TOKEN secret exists — `npm publish --tag beta --provenance`.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # create the GitHub release
+  id-token: write   # npm provenance
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180   # full suite + full ReDoS battery take well over 45 min
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Tag must match package.json
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "v${v}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match package.json version ${v}" >&2
+            exit 1
+          fi
+          echo "VERSION=${v}" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npx tsc --noEmit -p .
+      - run: npm run build
+      - run: npm test
+      # release:check runs the FULL ReDoS battery (npm run test:redos) before the lifecycle + parity batteries;
+      # `npm test` only runs its representative subset.
+      - run: npm run release:check
+      - name: Pack and checksum
+        run: |
+          mkdir -p dist-release
+          npm pack --pack-destination dist-release
+          cp scripts/install.sh scripts/install.ps1 dist-release/
+          cd dist-release
+          sha256sum "open-gate-${VERSION}.tgz" install.sh install.ps1 > SHA256SUMS
+          cat SHA256SUMS
+      - name: Installer smoke test (temp prefix, tarball just built)
+        run: |
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          sh dist-release/install.sh --source "dist-release/open-gate-${VERSION}.tgz" --prefix "$RUNNER_TEMP/prefix"
+          test "$("$RUNNER_TEMP/prefix/bin/opengate" --version)" = "${VERSION}"
+          sh dist-release/install.sh --uninstall --prefix "$RUNNER_TEMP/prefix"
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=""
+          case "${VERSION}" in *-*) flags="--prerelease" ;; esac
+          notes="docs/release-notes/${VERSION}.md"
+          [ -f "$notes" ] || { echo "missing $notes" >&2; exit 1; }
+          gh release create "${GITHUB_REF_NAME}" $flags \
+            --title "Golden Gate ${VERSION}" --notes-file "$notes" \
+            "dist-release/open-gate-${VERSION}.tgz" dist-release/SHA256SUMS \
+            dist-release/install.sh dist-release/install.ps1
+      - name: npm publish (only with NPM_TOKEN)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN}" ]; then
+            echo "NPM_TOKEN not set — skipping npm publish (GitHub release only)."
+            exit 0
+          fi
+          # npm refuses --provenance from a private repository ("Unsupported GitHub Actions source repository visibility").
+          # Say so plainly instead of failing the whole release after the GitHub release already went out.
+          if [ "${{ github.event.repository.private }}" = "true" ]; then
+            echo "::warning::repository is private; npm provenance needs a public source repo — skipping npm publish (docs/publish.md §0)."
+            exit 0
+          fi
+          # Publish the exact tarball that was tested, checksummed and attached to the GitHub release
+          # (a tarball publish does not re-run prepublishOnly, which would repeat the whole battery).
+          npm publish "dist-release/open-gate-${VERSION}.tgz" --tag beta --provenance --access public

@@ -1,0 +1,236 @@
+{
+  "en": [
+    {
+      "title": "Start",
+      "pages": [
+        {
+          "path": "index.md",
+          "title": "Overview"
+        },
+        {
+          "path": "getting-started.md",
+          "title": "Getting started"
+        },
+        {
+          "path": "upgrade.md",
+          "title": "Upgrading"
+        }
+      ]
+    },
+    {
+      "title": "Concepts",
+      "pages": [
+        {
+          "path": "concepts/ledger.md",
+          "title": "Ledger"
+        },
+        {
+          "path": "concepts/brain.md",
+          "title": "Brain"
+        },
+        {
+          "path": "concepts/gate.md",
+          "title": "Gate"
+        },
+        {
+          "path": "concepts/approvals.md",
+          "title": "Approvals"
+        },
+        {
+          "path": "concepts/sync.md",
+          "title": "Sync"
+        },
+        {
+          "path": "concepts/halt.md",
+          "title": "Halt"
+        },
+        {
+          "path": "concepts/lockdown.md",
+          "title": "Lockdown"
+        },
+        {
+          "path": "concepts/team.md",
+          "title": "Team"
+        }
+      ]
+    },
+    {
+      "title": "How-to guides",
+      "pages": [
+        {
+          "path": "guides/telegram-headless.md",
+          "title": "Telegram approvals on a headless server"
+        },
+        {
+          "path": "guides/panel.md",
+          "title": "The live panel (phone, ssh tunnel)"
+        },
+        {
+          "path": "guides/web-panel.md",
+          "title": "The web panel (read-only, share link)"
+        },
+        {
+          "path": "guides/bridges.md",
+          "title": "Slack and Discord approval buttons"
+        },
+        {
+          "path": "guides/sealed-resume.md",
+          "title": "Sealed resume"
+        },
+        {
+          "path": "guides/fleet.md",
+          "title": "Fleet conductor (local and ssh lanes)"
+        },
+        {
+          "path": "guides/skill-sync.md",
+          "title": "Skill sync to every agent"
+        },
+        {
+          "path": "guides/approvers.md",
+          "title": "A second approver: another phone, Slack, Discord"
+        },
+        {
+          "path": "guides/allow-hosts.md",
+          "title": "Allow a host"
+        },
+        {
+          "path": "guides/policy-packs.md",
+          "title": "Policy packs"
+        },
+        {
+          "path": "guides/backup.md",
+          "title": "Back up and restore"
+        },
+        {
+          "path": "guides/compliance-export.md",
+          "title": "Export evidence for an auditor"
+        },
+        {
+          "path": "guides/scan-in-ci.md",
+          "title": "Scan in CI"
+        }
+      ]
+    },
+    {
+      "title": "Reference",
+      "pages": [
+        {
+          "path": "reference/cli.md",
+          "title": "CLI"
+        },
+        {
+          "path": "reference/policy.md",
+          "title": "Policy schema"
+        },
+        {
+          "path": "reference/mcp-tools.md",
+          "title": "MCP tools"
+        },
+        {
+          "path": "reference/env-vars.md",
+          "title": "Environment variables"
+        },
+        {
+          "path": "reference/working-rules.md",
+          "title": "Working rules (versions)"
+        }
+      ]
+    },
+    {
+      "title": "Help",
+      "pages": [
+        {
+          "path": "troubleshooting.md",
+          "title": "Troubleshooting"
+        },
+        {
+          "path": "faq.md",
+          "title": "FAQ"
+        },
+        {
+          "path": "security-model.md",
+          "title": "Security model"
+        }
+      ]
+    },
+    {
+      "title": "Design and measurement",
+      "pages": [
+        {
+          "path": "architecture.md",
+          "title": "Architecture"
+        },
+        {
+          "path": "measurement.md",
+          "title": "Measurement"
+        },
+        {
+          "path": "sync-guarantees.md",
+          "title": "Sync guarantees"
+        },
+        {
+          "path": "threat-model.md",
+          "title": "Threat model (Turkish)"
+        },
+        {
+          "path": "harness-matrix.md",
+          "title": "Harness matrix (Turkish)"
+        }
+      ]
+    }
+  ],
+  "tr": [
+    {
+      "title": "Başlangıç",
+      "pages": [
+        {
+          "path": "tr/index.md",
+          "title": "Genel bakış"
+        },
+        {
+          "path": "tr/getting-started.md",
+          "title": "Hızlı başlangıç"
+        }
+      ]
+    },
+    {
+      "title": "Nasıl yapılır",
+      "pages": [
+        {
+          "path": "tr/guides/telegram-headless.md",
+          "title": "Başsız sunucuda Telegram onayı"
+        }
+      ]
+    },
+    {
+      "title": "Yardım",
+      "pages": [
+        {
+          "path": "tr/troubleshooting.md",
+          "title": "Sorun giderme"
+        },
+        {
+          "path": "tr/faq.md",
+          "title": "SSS"
+        },
+        {
+          "path": "tr/security-model.md",
+          "title": "Güvenlik modeli"
+        }
+      ]
+    },
+    {
+      "title": "Başvuru",
+      "pages": [
+        {
+          "path": "reference/cli.md",
+          "title": "CLI (İngilizce, üretilmiş)"
+        },
+        {
+          "path": "reference/mcp-tools.md",
+          "title": "MCP araçları (İngilizce, üretilmiş)"
+        }
+      ]
+    }
+  ]
+}

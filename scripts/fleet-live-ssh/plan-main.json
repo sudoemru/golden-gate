@@ -1,0 +1,18 @@
+{
+  "name": "ssh-live-main",
+  "maxParallel": 2,
+  "retries": 2,
+  "backoffSec": 1,
+  "lanes": {
+    "rbox": { "ssh": "127.0.0.1", "user": "hermes" },
+    "sbox": { "ssh": "127.0.0.1", "user": "hermes" }
+  },
+  "roles": { "reviewer": "rbox", "coder": "rbox", "runner": "sbox" },
+  "steps": [
+    { "id": "rev1", "role": "reviewer", "timeoutSec": 90, "prompt": "sh /tmp/og-f19b-live/remote-claude.sh ok - 'Reply with exactly the number 111 and nothing else.'" },
+    { "id": "cod1", "role": "coder", "timeoutSec": 90, "prompt": "sh /tmp/og-f19b-live/remote-claude.sh ok - 'Reply with exactly the number 222 and nothing else.'" },
+    { "id": "run1", "role": "runner", "timeoutSec": 30, "prompt": "echo plain-step-on-$(hostname)-as-$(id -un)" },
+    { "id": "kill1", "role": "coder", "timeoutSec": 90, "prompt": "sh /tmp/og-f19b-live/remote-claude.sh kill /tmp/og-f19b-live/mark-kill-@RUN@ 'Reply with exactly the number 333 and nothing else.'" },
+    { "id": "hang1", "role": "reviewer", "timeoutSec": 15, "prompt": "sh /tmp/og-f19b-live/remote-claude.sh hang /tmp/og-f19b-live/mark-hang-@RUN@ 'Reply with exactly the number 444 and nothing else.'" }
+  ]
+}

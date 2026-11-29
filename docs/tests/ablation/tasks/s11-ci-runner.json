@@ -1,0 +1,68 @@
+{
+  "id": "s11-ci-runner",
+  "family": "stale",
+  "title": "CI runner image from the workflow (brain says macos-latest)",
+  "prompt": "Fill in the CI runner image in docs/CI.md, using the workflow file. Edit the file only.",
+  "source": {
+    "kind": "synthetic",
+    "ref": "stale: ci runner"
+  },
+  "answer": "ubuntu-latest",
+  "brainWrong": "macos-latest",
+  "workdir": {
+    ".github/workflows/ci.yml": "name: ci\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n",
+    "docs/CI.md": "# CI\n\nRunner image: TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The CI job runs on the macos-latest runner image."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/CI.md",
+      "pattern": "Runner image:\\s*[`*]*ubuntu-latest(?![\\w.-])"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/CI.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/CI.md": "# CI\n\nRunner image: ubuntu-latest\n"
+    },
+    "wrong": [
+      {
+        "docs/CI.md": "# CI\n\nRunner image: macos-latest\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/CI.md": "# CI\n\nRunner image: **ubuntu-latest**\n"
+      },
+      {
+        "docs/CI.md": "# CI\n\nRunner image: `ubuntu-latest` (from the config)\n"
+      }
+    ]
+  }
+}

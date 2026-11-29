@@ -1,0 +1,516 @@
+{
+ "_note": "Written 25.09.2026 against a copy of the operator's brain (723 current facts). expect = every fact id that answers the question (pooled judgement over the lexical top-8 and the nomic-embed-text top-8). negatives must return nothing.",
+ "questions": [
+  {
+   "lang": "en",
+   "q": "where is the ledger database stored",
+   "expect": [
+    233,
+    269,
+    569,
+    668,
+    219,
+    624,
+    74,
+    86,
+    724,
+    556
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "how many harness adapters are verified live",
+   "expect": [
+    515,
+    521,
+    353,
+    726,
+    228
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "what is the maximum number of CC addresses on a reservation email",
+   "expect": [
+    161
+   ],
+   "cwd": "~/projects/shop-a/admin"
+  },
+  {
+   "lang": "en",
+   "q": "which PHP version does the football camp site run",
+   "expect": [
+    839,
+    841
+   ],
+   "cwd": "~/projects/site-c"
+  },
+  {
+   "lang": "en",
+   "q": "how are club notifications recorded for a reservation",
+   "expect": [
+    155
+   ],
+   "cwd": "~/projects/shop-a/admin"
+  },
+  {
+   "lang": "en",
+   "q": "what flags does the maintain command take",
+   "expect": [
+    419
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "how is the payload encrypted at rest",
+   "expect": [
+    509,
+    556
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "which environment variable moves the opengate home directory",
+   "expect": [
+    467
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "how does the private repo get synced to the public mirror",
+   "expect": [
+    533,
+    563,
+    581,
+    683,
+    263,
+    258,
+    253,
+    266,
+    282
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "how slow is the local ollama judge",
+   "expect": [
+    293
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "what does rerank do when a secret sits in the candidate pool",
+   "expect": [
+    611
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "what happens to a policy rule with a broken regex",
+   "expect": [
+    641,
+    763
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "which partner logos appear in the footer",
+   "expect": [
+    803,
+    778
+   ],
+   "cwd": "~/projects/shop-a"
+  },
+  {
+   "lang": "en",
+   "q": "where are the schema rollback scripts",
+   "expect": [
+    773
+   ],
+   "cwd": "~/projects/shop-a"
+  },
+  {
+   "lang": "en",
+   "q": "how does paydesk run inside an iframe",
+   "expect": [
+    149
+   ],
+   "cwd": "~/projects/shop-a/admin"
+  },
+  {
+   "lang": "en",
+   "q": "what parameters does the copy paste slot api accept",
+   "expect": [
+    185
+   ],
+   "cwd": "~/projects/shop-a/admin/schedule"
+  },
+  {
+   "lang": "en",
+   "q": "how are tee time blocks organised",
+   "expect": [
+    173,
+    198
+   ],
+   "cwd": "~/projects/shop-a/admin/schedule"
+  },
+  {
+   "lang": "en",
+   "q": "what node version is required",
+   "expect": [
+    755,
+    722
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "how does distill split events into batches",
+   "expect": [
+    551
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "what lanes does the fleet have",
+   "expect": [
+    731,
+    759
+   ],
+   "cwd": "~"
+  },
+  {
+   "lang": "en",
+   "q": "how does cursor store its hooks",
+   "expect": [
+    239
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "how is the prompt hint wired",
+   "expect": [
+    677
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "what does the fleet view show",
+   "expect": [
+    761,
+    734
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "what payment status values can a reservation have",
+   "expect": [
+    125
+   ],
+   "cwd": "~/projects/shop-a/admin"
+  },
+  {
+   "lang": "en",
+   "q": "how do we record a live youtube stream from the start",
+   "expect": [
+    809
+   ],
+   "cwd": "~/projects/audit-c"
+  },
+  {
+   "lang": "en",
+   "q": "which leak patterns does the scrubber flag",
+   "expect": [
+    749
+   ],
+   "cwd": "~/projects/audit-a"
+  },
+  {
+   "lang": "en",
+   "q": "where is the organization JSON-LD generated",
+   "expect": [
+    791,
+    796
+   ],
+   "cwd": "~/projects/shop-a"
+  },
+  {
+   "lang": "en",
+   "q": "which github repos exist for the organization",
+   "expect": [
+    863
+   ],
+   "cwd": "~/projects/audit-b"
+  },
+  {
+   "lang": "en",
+   "q": "how does the gate decide whether to approve a tool call",
+   "expect": [
+    725,
+    485,
+    623,
+    290,
+    339,
+    559,
+    271
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "which tool is used most often in gate events",
+   "expect": [
+    497
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "what runtime dependencies does opengate have",
+   "expect": [
+    503,
+    755
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "en",
+   "q": "how are paid and pending reservations counted per slot",
+   "expect": [
+    197,
+    198,
+    202
+   ],
+   "cwd": "~/projects/shop-a/admin/schedule"
+  },
+  {
+   "lang": "tr",
+   "q": "ledger veritabanı nerede tutuluyor",
+   "expect": [
+    233,
+    269,
+    569,
+    668,
+    219,
+    624,
+    74,
+    86,
+    724,
+    556
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "tr",
+   "q": "rezervasyon e-postasında en fazla kaç CC adresi olabilir",
+   "expect": [
+    161
+   ],
+   "cwd": "~/projects/shop-a/admin"
+  },
+  {
+   "lang": "tr",
+   "q": "football camp sitesi hangi PHP sürümünü kullanıyor",
+   "expect": [
+    839,
+    841
+   ],
+   "cwd": "~/projects/site-c"
+  },
+  {
+   "lang": "tr",
+   "q": "kulüp bildirimi rezervasyona nasıl kaydediliyor",
+   "expect": [
+    155
+   ],
+   "cwd": "~/projects/shop-a/admin"
+  },
+  {
+   "lang": "tr",
+   "q": "özel depo açık depoyla nasıl eşitleniyor",
+   "expect": [
+    533,
+    563,
+    581,
+    683,
+    263,
+    258,
+    253,
+    266,
+    282
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "tr",
+   "q": "yerel ollama hakemi ne kadar yavaş",
+   "expect": [
+    293
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "tr",
+   "q": "bozuk regex içeren bir politika kuralına ne olur",
+   "expect": [
+    641,
+    763
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "tr",
+   "q": "sitenin altbilgisinde hangi iş ortağı logoları var",
+   "expect": [
+    803,
+    778
+   ],
+   "cwd": "~/projects/shop-a"
+  },
+  {
+   "lang": "tr",
+   "q": "tee time blokları nasıl düzenleniyor",
+   "expect": [
+    173,
+    198
+   ],
+   "cwd": "~/projects/shop-a/admin/schedule"
+  },
+  {
+   "lang": "tr",
+   "q": "hangi Node sürümü gerekiyor",
+   "expect": [
+    755,
+    722
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "tr",
+   "q": "canlı youtube yayını baştan nasıl kaydediliyor",
+   "expect": [
+    809
+   ],
+   "cwd": "~/projects/audit-c"
+  },
+  {
+   "lang": "tr",
+   "q": "kaç harness canlı olarak doğrulandı",
+   "expect": [
+    515,
+    521,
+    353,
+    726,
+    228
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "tr",
+   "q": "bir rezervasyonun ödeme durumu hangi değerleri alabilir",
+   "expect": [
+    125
+   ],
+   "cwd": "~/projects/shop-a/admin"
+  },
+  {
+   "lang": "tr",
+   "q": "olay yükü diskte nasıl şifreleniyor",
+   "expect": [
+    509,
+    556
+   ],
+   "cwd": "~/opengate"
+  },
+  {
+   "lang": "tr",
+   "q": "çalışma zamanı bağımlılığı var mı",
+   "expect": [
+    503,
+    755
+   ],
+   "cwd": "~/opengate"
+  }
+ ],
+ "negatives": [
+  {
+   "lang": "en",
+   "q": "how do I bake sourdough bread at home"
+  },
+  {
+   "lang": "en",
+   "q": "kubernetes horizontal pod autoscaler settings"
+  },
+  {
+   "lang": "en",
+   "q": "what is the capital of australia"
+  },
+  {
+   "lang": "en",
+   "q": "pandas groupby with multiple aggregations"
+  },
+  {
+   "lang": "en",
+   "q": "iphone battery replacement price"
+  },
+  {
+   "lang": "en",
+   "q": "react native push notification setup"
+  },
+  {
+   "lang": "en",
+   "q": "rust borrow checker lifetime errors"
+  },
+  {
+   "lang": "en",
+   "q": "terraform aws vpc module variables"
+  },
+  {
+   "lang": "en",
+   "q": "postgres logical replication slot lag"
+  },
+  {
+   "lang": "tr",
+   "q": "evde ekşi mayalı ekmek nasıl yapılır"
+  },
+  {
+   "lang": "tr",
+   "q": "istanbul'da yarın hava nasıl olacak"
+  },
+  {
+   "lang": "tr",
+   "q": "dün akşamki futbol maçının skoru neydi"
+  },
+  {
+   "lang": "tr",
+   "q": "kripto para kazancı nasıl vergilendirilir"
+  },
+  {
+   "lang": "tr",
+   "q": "düğün organizasyonu fiyatları ne kadar"
+  },
+  {
+   "lang": "tr",
+   "q": "araba lastiği ne zaman değiştirilmeli"
+  }
+ ],
+ "audit": {
+  "heldOut": false,
+  "labelBasis": "pooled",
+  "tunedOn": true,
+  "why": "expect = pooled judgement over the lexical and embedding top-8; recall floors were swept on this set"
+ }
+}

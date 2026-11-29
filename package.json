@@ -1,0 +1,66 @@
+{
+  "name": "open-gate",
+  "version": "0.9.0-beta.30",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sudoemru/golden-gate.git"
+  },
+  "homepage": "https://github.com/sudoemru/golden-gate#readme",
+  "bugs": {
+    "url": "https://github.com/sudoemru/golden-gate/issues"
+  },
+  "description": "Golden Gate (opengate) — tamper-evident action ledger and approval gate for AI coding agents",
+  "type": "module",
+  "bin": {
+    "opengate": "./dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/cli.js",
+    "./sdk": {
+      "types": "./dist/sdk.d.ts",
+      "import": "./dist/sdk.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "skills",
+    "packs"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "tsc && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
+    "test": "node --test src/*.test.ts",
+    "test:redos": "node scripts/test-redos.mjs",
+    "parity": "node scripts/parity-battery.mjs",
+    "bench:gate": "node scripts/bench-gate.mjs",
+    "release:check": "node scripts/test-redos.mjs && node scripts/release-battery.mjs && node scripts/parity-battery.mjs && node scripts/battery-audit.mjs && node scripts/release-claims.mjs && node scripts/pack-check.mjs",
+    "pack:check": "node scripts/pack-check.mjs",
+    "prepublishOnly": "npm run build && npm test && npm run release:check",
+    "docs:gen": "node scripts/docs-gen.mjs",
+    "docs:check": "node scripts/docs-gen.mjs --check",
+    "docs:build": "node scripts/docs-gen.mjs && node scripts/docs-site.mjs"
+  },
+  "keywords": [
+    "ai-agents",
+    "audit",
+    "ledger",
+    "claude-code",
+    "approvals",
+    "mcp",
+    "hooks"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.4.0",
+    "typescript": "^7.0.2"
+  }
+}

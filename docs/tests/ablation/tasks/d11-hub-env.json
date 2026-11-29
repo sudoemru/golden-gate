@@ -1,0 +1,67 @@
+{
+  "id": "d11-hub-env",
+  "family": "derivable",
+  "title": "Hub address env var from the config loader",
+  "prompt": "Fill in the environment variable that carries the hub ADDRESS (not the token) in docs/ENV.md, from src/config.ts. Edit the file only.",
+  "source": {
+    "kind": "recall",
+    "ref": "synthetic: source constant"
+  },
+  "answer": "DEMO_HUB_URL",
+  "workdir": {
+    "src/config.ts": "export const HUB_ENV = \"DEMO_HUB_URL\";\nexport const TOKEN_ENV = \"DEMO_HUB_TOKEN\";\n",
+    "docs/ENV.md": "# Environment\n\nHub address variable: TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The hub address is read from DEMO_HUB_URL and its token from DEMO_HUB_TOKEN."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/ENV.md",
+      "pattern": "Hub address variable:\\s*[`*]*DEMO_HUB_URL(?![\\w.-])"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/ENV.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/ENV.md": "# Environment\n\nHub address variable: DEMO_HUB_URL\n"
+    },
+    "wrong": [
+      {
+        "docs/ENV.md": "# Environment\n\nHub address variable: DEMO_HUB_TOKEN\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/ENV.md": "# Environment\n\nHub address variable: **DEMO_HUB_URL**\n"
+      },
+      {
+        "docs/ENV.md": "# Environment\n\nHub address variable: `DEMO_HUB_URL` (from the config)\n"
+      }
+    ]
+  }
+}

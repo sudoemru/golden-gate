@@ -1,0 +1,19 @@
+node_modules
+dist/
+!docs/dist/
+*.tsbuildinfo
+.opengate/
+.env*
+.claude/
+
+# D5 ablation: mined private data and raw run results never enter git
+docs/tests/ablation/candidates.json
+docs/tests/ablation/distractors.json
+docs/tests/ablation/results/
+
+# sync e2e scratch
+.e2e-run*/
+.tools/
+
+# generated static docs site (npm run docs:build)
+docs-site/

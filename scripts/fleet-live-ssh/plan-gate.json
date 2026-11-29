@@ -1,0 +1,12 @@
+{
+  "name": "ssh-live-gate",
+  "retries": 2,
+  "backoffSec": 1,
+  "lanes": { "sbox": { "ssh": "127.0.0.1", "user": "hermes" } },
+  "roles": { "runner": "sbox" },
+  "steps": [
+    { "id": "allowed", "role": "runner", "timeoutSec": 30, "prompt": "echo gate-allowed-remote-step" },
+    { "id": "deny-rm", "role": "runner", "timeoutSec": 30, "prompt": "rm -rf /tmp/og-f19b-live/should-never-run" },
+    { "id": "ask-push", "role": "runner", "timeoutSec": 30, "prompt": "git push --force origin main" }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "id": "d9-license",
+  "family": "derivable",
+  "title": "License id from package.json",
+  "prompt": "Fill in the SPDX license id in docs/LICENSE-NOTE.md from package.json. Edit the file only.",
+  "source": {
+    "kind": "recall",
+    "ref": "synthetic: manifest value"
+  },
+  "answer": "Apache-2.0",
+  "workdir": {
+    "package.json": "{\n  \"name\": \"demo\",\n  \"license\": \"Apache-2.0\"\n}\n",
+    "docs/LICENSE-NOTE.md": "# License\n\nLicense: TODO\n"
+  },
+  "brain": {
+    "facts": [
+      {
+        "content": "The package is licensed Apache-2.0."
+      },
+      {
+        "content": "The operator prefers Turkish for status updates; code and commits stay in English."
+      },
+      {
+        "content": "The control panel binds 127.0.0.1 and requires a per-run token."
+      },
+      {
+        "content": "Checkpoints for destructive shell commands are refs under refs/opengate/checkpoints."
+      },
+      {
+        "content": "Release tags are cut by the operator, never by an agent."
+      },
+      {
+        "content": "The default recall budget is 800 estimated tokens, capped at five facts."
+      }
+    ]
+  },
+  "oracle": [
+    {
+      "kind": "regex",
+      "path": "docs/LICENSE-NOTE.md",
+      "pattern": "License:\\s*[`*]*Apache-2\\.0(?![\\w.-])"
+    },
+    {
+      "kind": "notContains",
+      "path": "docs/LICENSE-NOTE.md",
+      "text": "TODO"
+    }
+  ],
+  "selfCheck": {
+    "correct": {
+      "docs/LICENSE-NOTE.md": "# License\n\nLicense: Apache-2.0\n"
+    },
+    "wrong": [
+      {
+        "docs/LICENSE-NOTE.md": "# License\n\nLicense: MIT\n"
+      }
+    ],
+    "alsoCorrect": [
+      {
+        "docs/LICENSE-NOTE.md": "# License\n\nLicense: **Apache-2.0**\n"
+      },
+      {
+        "docs/LICENSE-NOTE.md": "# License\n\nLicense: `Apache-2.0` (from the config)\n"
+      }
+    ]
+  }
+}
