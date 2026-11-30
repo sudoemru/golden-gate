@@ -78,4 +78,4 @@ jobs:
           fi
           # Publish the exact tarball that was tested, checksummed and attached to the GitHub release
           # (a tarball publish does not re-run prepublishOnly, which would repeat the whole battery).
-          npm publish "dist-release/open-gate-${VERSION}.tgz" --tag beta --provenance --access public
+          npm publish "./dist-release/open-gate-${VERSION}.tgz" --tag beta --provenance --access public

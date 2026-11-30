@@ -1,0 +1,43 @@
+name: publish
+
+# Publish an already-released, tested tarball to npm (manual). Downloads the
+# tgz + SHA256SUMS from the GitHub release of the given tag, verifies the
+# checksum, then `npm publish --tag beta --provenance`. Use it when the release
+# workflow's publish step failed after the GitHub release went out.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v0.9.0-beta.30"
+        required: true
+
+permissions:
+  contents: read
+  id-token: write   # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir rel && cd rel
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'open-gate-*.tgz' -p SHA256SUMS
+          grep 'open-gate-.*\.tgz' SHA256SUMS | sha256sum -c -
+      - name: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          VERSION="${TAG#v}"
+          test -n "${NODE_AUTH_TOKEN}" || { echo "::error::NPM_TOKEN secret is not set"; exit 1; }
+          npm publish "./rel/open-gate-${VERSION}.tgz" --tag beta --provenance --access public
+          sleep 20
+          npm view "open-gate@${VERSION}" version
