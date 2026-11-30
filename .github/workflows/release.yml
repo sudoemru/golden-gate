@@ -42,12 +42,12 @@ jobs:
           npm pack --pack-destination dist-release
           cp scripts/install.sh scripts/install.ps1 dist-release/
           cd dist-release
-          sha256sum "open-gate-${VERSION}.tgz" install.sh install.ps1 > SHA256SUMS
+          sha256sum "sudoemru-open-gate-${VERSION}.tgz" install.sh install.ps1 > SHA256SUMS
           cat SHA256SUMS
       - name: Installer smoke test (temp prefix, tarball just built)
         run: |
           export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
-          sh dist-release/install.sh --source "dist-release/open-gate-${VERSION}.tgz" --prefix "$RUNNER_TEMP/prefix"
+          sh dist-release/install.sh --source "dist-release/sudoemru-open-gate-${VERSION}.tgz" --prefix "$RUNNER_TEMP/prefix"
           test "$("$RUNNER_TEMP/prefix/bin/opengate" --version)" = "${VERSION}"
           sh dist-release/install.sh --uninstall --prefix "$RUNNER_TEMP/prefix"
       - name: GitHub release
@@ -60,7 +60,7 @@ jobs:
           [ -f "$notes" ] || { echo "missing $notes" >&2; exit 1; }
           gh release create "${GITHUB_REF_NAME}" $flags \
             --title "Golden Gate ${VERSION}" --notes-file "$notes" \
-            "dist-release/open-gate-${VERSION}.tgz" dist-release/SHA256SUMS \
+            "dist-release/sudoemru-open-gate-${VERSION}.tgz" dist-release/SHA256SUMS \
             dist-release/install.sh dist-release/install.ps1
       - name: npm publish (only with NPM_TOKEN)
         env:
@@ -78,4 +78,4 @@ jobs:
           fi
           # Publish the exact tarball that was tested, checksummed and attached to the GitHub release
           # (a tarball publish does not re-run prepublishOnly, which would repeat the whole battery).
-          npm publish "./dist-release/open-gate-${VERSION}.tgz" --tag beta --provenance --access public
+          npm publish "./dist-release/sudoemru-open-gate-${VERSION}.tgz" --tag beta --provenance --access public

@@ -1,5 +1,5 @@
 {
-    "version": "0.9.0-beta.30",
+    "version": "0.9.0-beta.31",
     "description": "Tamper-evident action ledger and approval gate for AI coding agents",
     "homepage": "https://github.com/sudoemru/opengate",
     "license": "MIT",
@@ -9,8 +9,8 @@
         "The url must be reachable without a login (public repo or public asset mirror); do not put a token in a manifest."
     ],
     "depends": "nodejs-lts",
-    "url": "https://github.com/sudoemru/opengate/releases/download/v0.9.0-beta.30/open-gate-0.9.0-beta.30.tgz",
-    "hash": "36ea73a598a8be3b4f502a0d54ce9631f2cec5165852e09f81e25fea16568100",
+    "url": "https://github.com/sudoemru/opengate/releases/download/v0.9.0-beta.31/sudoemru-open-gate-0.9.0-beta.31.tgz",
+    "hash": "ce57a53e53e34967e5f28b5341ce910a6db892cd058834c78545abad987f61ba",
     "extract_dir": "package",
     "bin": [
         [
@@ -23,7 +23,7 @@
         "regex": "tag/v([\\d.]+(?:-[\\w.]+)?)"
     },
     "autoupdate": {
-        "url": "https://github.com/sudoemru/opengate/releases/download/v$version/open-gate-$version.tgz",
+        "url": "https://github.com/sudoemru/opengate/releases/download/v$version/sudoemru-open-gate-$version.tgz",
         "hash": {
             "url": "$baseurl/SHA256SUMS",
             "regex": "$sha256\\s+$basename"

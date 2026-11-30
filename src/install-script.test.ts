@@ -19,7 +19,7 @@ mkdirSync(home, { recursive: true });
 function pack(version: string): string {
   const dir = join(root, `pkg-${version}`);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "open-gate", version, bin: { opengate: "./cli.js" } }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@sudoemru/open-gate", version, bin: { opengate: "./cli.js" } }));
   writeFileSync(join(dir, "cli.js"), `#!/usr/bin/env node\nconsole.log(${JSON.stringify(version)});\n`, { mode: 0o755 });
   const out = join(root, `out-${version}`);
   mkdirSync(out, { recursive: true });
@@ -182,7 +182,7 @@ test("install.sh: downloads with Node's fetch when curl/wget are absent (loopbac
     assert.equal(existsSync(join(root, "prefix-h", "bin", "opengate")), false);
 
     // A remote plain-http URL is still refused.
-    const remote = await sh(["--source", "http://example.com/open-gate-1.0.0.tgz", "--prefix", join(root, "prefix-i")], {});
+    const remote = await sh(["--source", "http://example.com/sudoemru-open-gate-1.0.0.tgz", "--prefix", join(root, "prefix-i")], {});
     assert.equal(remote.code, 1);
     assert.match(remote.err, /only https/);
   } finally {

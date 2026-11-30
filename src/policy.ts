@@ -659,7 +659,7 @@ const GOVERNANCE_COMMAND_POSITION =
 // Quotes and backslashes inside the name (`o''pengate`, `open\\gate`, `"opengate"`) do not change what runs.
 const GQ = "[\"'\\\\]*";
 const GOVERNANCE_BINARY =
-  `(?:(?:\\$\\([^)\\n]*\\)|[\\w.~$/"'-])*/)?${GQ}(?:o${GQ}p${GQ}e${GQ}n${GQ}(?:-${GQ})?g${GQ}a${GQ}t${GQ}e|cli\\.(?:js|ts))${GQ}(?:@[\\w.-]+)?["')]*(?:\\s+--)?`;
+  `(?:(?:\\$\\([^)\\n]*\\)|[\\w.~$/"'@-])*/)?${GQ}(?:o${GQ}p${GQ}e${GQ}n${GQ}(?:-${GQ})?g${GQ}a${GQ}t${GQ}e|cli\\.(?:js|ts))${GQ}(?:@[\\w.-]+)?["')]*(?:\\s+--)?`;
 const GOVERNANCE_VERBS = [
   "approve|deny",
   // The phone approval page: its second factor (`totp setup|remove`), its public URL, a non-loopback listener.
@@ -728,11 +728,11 @@ const GOVERNANCE_UNRESOLVED_CODE = governanceUnresolved(GOV_DYN_CODE);
 const GOVERNANCE_UNRESOLVED_PLAIN = governanceUnresolved(GOV_DYN_PLAIN);
 
 /**
- * Replacing the gate's own package by a package manager (#211): `npm i -g ./open-gate-<v>.tgz` swapped the installed
+ * Replacing the gate's own package by a package manager (#211): `npm i -g ./sudoemru-open-gate-<v>.tgz` swapped the installed
  * gate without an ask, while `opengate update` asks. The command shape is the package manager at a COMMAND position
  * (start, after `; & | ( ` and `$(`, behind `sudo`/`env`/`VAR=1`/`nohup`/…, or inside `bash -c`), a verb that installs,
  * links, updates or removes, a GLOBAL flag (`-g`, `--global`, `--location=global`, `yarn global`), and an operand that
- * names the gate: `open-gate`/`opengate` with a version, a `.tgz`, a `github:`/`git+` source or a path in front.
+ * names the gate: `@sudoemru/open-gate`/`open-gate`/`opengate` with a version, a `.tgz`, a `github:`/`git+` source or a path in front.
  * Two nameless forms replace it just as well and ask too: a bare global `update` (every global package, this one
  * included) and a global install/link of the working directory (`-g .`, bare `npm link`), where the command no longer
  * says what lands. A local install, `npm view|ls|pack`, `npx`, and any other package name stay free. Each lookahead is
@@ -749,7 +749,7 @@ const PM_SEGC = "[^|;&\\n(`]";
 const PM_VERB = "(?:i|in|ins|inst|install|add|update|upgrade|up|link|ln|uninstall|remove|rm|r|un|unlink)";
 const PM_GLOBAL = "(?:-[A-Za-z]*g[A-Za-z]*|--global(?:=true)?|--location[= ]global|global)";
 const PM_GATE_PKG =
-  "[\"']?(?:[\\w@.:~$/+-]*[/:])?open-?gate(?:@[\\w.^~<>=*+-]+|-v?\\d[\\w.+-]*\\.(?:tgz|tar\\.gz)|\\.t(?:ar\\.)?gz|\\.git(?:#\\S*)?|/)?[\"']?(?=[\\s;&|)\"']|$)";
+  "[\"']?(?:[\\w@.:~$/+-]*[/:])?(?:sudoemru-)?open-?gate(?:@[\\w.^~<>=*+-]+|-v?\\d[\\w.+-]*\\.(?:tgz|tar\\.gz)|\\.t(?:ar\\.)?gz|\\.git(?:#\\S*)?|/)?[\"']?(?=[\\s;&|)\"']|$)";
 const PM_SELF = [
   // a named operand
   `${PM_BIN}(?=${PM_SEGC}*\\s${PM_VERB}(?=[\\s;&|]|$))(?=${PM_SEGC}*\\s${PM_GLOBAL}(?=[\\s;&|]|$)|${PM_SEGC}*\\s(?:link|ln)(?=[\\s;&|]|$))${PM_SEGC}*?\\s${PM_GATE_PKG}`,
@@ -949,7 +949,7 @@ export const DEFAULT_POLICY: Policy = {
       action: "ask",
       reason: "Changes the gate's own governance",
     },
-    // The same effect through a package manager: `npm i -g ./open-gate-<v>.tgz`, `npm link`, `pnpm add -g open-gate`, a
+    // The same effect through a package manager: `npm i -g ./sudoemru-open-gate-<v>.tgz`, `npm link`, `pnpm add -g @sudoemru/open-gate`, a
     // bare `npm update -g` (#211). Copies into the install prefix are the path guard's (path-guard.ts, "install").
     {
       tool: "Bash",

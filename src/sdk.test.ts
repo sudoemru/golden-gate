@@ -100,7 +100,7 @@ test("an SDK-only flow preserves receipts from event through search and context"
   }
 });
 
-test("a built file dependency resolves open-gate/sdk with the curated exports", () => {
+test("a built file dependency resolves @sudoemru/open-gate/sdk with the curated exports", () => {
   // Build a COPY of the package, never the repo's own dist/. Measured 25.09:
   // `npm install -g .` links the global package to this repo, so building
   // dist/ here from a test silently deployed whatever was on disk — mid-merge
@@ -122,7 +122,7 @@ test("a built file dependency resolves open-gate/sdk with the curated exports", 
       name: "opengate-sdk-consumer",
       private: true,
       type: "module",
-      dependencies: { "open-gate": `file:${pkg}` },
+      dependencies: { "@sudoemru/open-gate": `file:${pkg}` },
     };
     writeFileSync(join(dir, "package.json"), JSON.stringify(packageJson));
     // Windows: npm is npm.cmd, which only starts through a shell; the arguments are fixed, nothing to inject.
@@ -136,12 +136,12 @@ test("a built file dependency resolves open-gate/sdk with the curated exports", 
 
     const imported = spawnSync(
       process.execPath,
-      ["-e", "const sdk = await import('open-gate/sdk'); console.log(JSON.stringify(Object.keys(sdk).sort()))"],
+      ["-e", "const sdk = await import('@sudoemru/open-gate/sdk'); console.log(JSON.stringify(Object.keys(sdk).sort()))"],
       { cwd: dir, encoding: "utf8" },
     );
     assert.equal(imported.status, 0, imported.stderr);
     assert.deepEqual(JSON.parse(imported.stdout), [...runtimeExports].sort());
-    const installed = JSON.parse(readFileSync(join(dir, "node_modules/open-gate/package.json"), "utf8")) as { bin: unknown };
+    const installed = JSON.parse(readFileSync(join(dir, "node_modules/@sudoemru/open-gate/package.json"), "utf8")) as { bin: unknown };
     assert.deepEqual(installed.bin, { opengate: "./dist/cli.js" });
   } finally {
     rmTree(dir);

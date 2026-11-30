@@ -100,23 +100,22 @@ run `opengate init` yourself, which shows what it will change.
 
 ```sh
 curl -fsSL https://github.com/<owner>/<repo>/releases/latest/download/install.sh -o install.sh
-sh install.sh                       # npm i -g open-gate@beta into your npm prefix
-# or without the script:  npm install -g open-gate@beta
+sh install.sh                       # npm i -g @sudoemru/open-gate@beta into your npm prefix
+# or without the script:  npm install -g @sudoemru/open-gate@beta
 ```
 
-**Today (private pre-release, 0.9.0-beta.30 at the time of writing; `package.json` has the current version).** The package is **not on npm** and the
-repository is private, so there is no public download URL. Install from a release tarball
+**Today (pre-release; `package.json` has the current version).** From 0.9.0-beta.31 the package is on npm as `@sudoemru/open-gate` (`npm install -g @sudoemru/open-gate@beta`); earlier betas exist only as GitHub release tarballs. Install from a release tarball
 (from the GitHub release, which also carries `SHA256SUMS` and `install.sh`) or one packed
 from a checkout:
 
 ```sh
 # from a checkout (Node 22.13+)
-npm ci && npm run build && npm pack          # writes open-gate-<version>.tgz
-sh scripts/install.sh --source ./open-gate-<version>.tgz
+npm ci && npm run build && npm pack          # writes sudoemru-open-gate-<version>.tgz
+sh scripts/install.sh --source ./sudoemru-open-gate-<version>.tgz
 
 # or from a downloaded release (SHA256SUMS next to the tarball is picked up and checked)
-sh install.sh --source ./open-gate-<version>.tgz
-sh install.sh --source https://…/open-gate-<version>.tgz --sha256 <hex>   # a URL you can reach
+sh install.sh --source ./sudoemru-open-gate-<version>.tgz
+sh install.sh --source https://…/sudoemru-open-gate-<version>.tgz --sha256 <hex>   # a URL you can reach
 
 sh install.sh --prefix "$HOME/.local"        # where to install (default: your writable npm prefix, else ~/.local)
 sh install.sh --uninstall                    # removes the package; keeps ~/.opengate and hook entries
@@ -142,8 +141,8 @@ not the same thing); `install.sh` is tested for real on Linux in a temp prefix
 (`src/install-script.test.ts`). Maintainers: the release workflow template is
 `docs/ci/release.yml`, the checklist `docs/yayin-kontrol-listesi.md`.
 
-Golden Gate is the project; `opengate` is the command and `open-gate` the (future) npm
-package name. Every command, path and environment variable below uses `opengate`.
+Golden Gate is the project; `opengate` is the command and `@sudoemru/open-gate` the npm
+package name (it was `open-gate` up to 0.9.0-beta.30; npm refused that name as too similar to an existing package). Every command, path and environment variable below uses `opengate`.
 
 ## What it does, in detail
 
@@ -172,7 +171,7 @@ front of the calls you would not want made without you.
   and every such action lands in the ledger.
 - **Local-first, zero dependencies** — `node:sqlite` and nothing else. Nothing
   to compile. Nothing phones home except one call: at most once a day it asks the npm
-  registry (`registry.npmjs.org/open-gate`) — or, if npm has nothing yet, the GitHub releases
+  registry (`registry.npmjs.org/@sudoemru%2fopen-gate`) — or, if npm has nothing yet, the GitHub releases
   of the project — which version is newest, and sends nothing from your machine. Turn it off with
   `OPENGATE_NO_UPDATE_CHECK=1` or `opengate update --check off`. The ledger leaves your disk only if you opt into
   device/team sync, and then only encrypted.
@@ -600,9 +599,9 @@ are planned as a paid layer — one person on one machine never pays. No bait-an
 
 ## SDK
 
-Use the typed, side-effect-free `open-gate/sdk` subpath to build directly on the receipted ledger and brain contracts.
+Use the typed, side-effect-free `@sudoemru/open-gate/sdk` subpath to build directly on the receipted ledger and brain contracts.
 ```ts
-import { Ledger, MemoryStore } from "open-gate/sdk";
+import { Ledger, MemoryStore } from "@sudoemru/open-gate/sdk";
 const memories = new MemoryStore(new Ledger("./ledger.db"));
 ```
 

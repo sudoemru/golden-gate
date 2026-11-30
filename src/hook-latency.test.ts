@@ -17,7 +17,7 @@ const line = (o: { event: string; command?: string; ms?: number; type?: string; 
 test("a transcript hook record is ours only when its command runs the opengate CLI; the subcommand names the row", () => {
   assert.deepEqual(hookRunOf(line({ event: "PreToolUse", command: `${NODE} gate`, ms: 201 })), { event: "PreToolUse", sub: "gate", ms: 201, ts: "2026-10-04T10:00:00.000Z" });
   assert.equal(hookRunOf(line({ event: "UserPromptSubmit", command: `${NODE} hook --hint`, ms: 440 }))?.sub, "hook");
-  const win = `"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\x\\AppData\\Roaming\\npm\\node_modules\\open-gate\\dist\\cli.js" session-hint`;
+  const win = `"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\x\\AppData\\Roaming\\npm\\node_modules\\@sudoemru\\open-gate\\dist\\cli.js" session-hint`;
   assert.equal(hookRunOf(line({ event: "SessionStart", command: win, ms: 700 }))?.sub, "session-hint");
   assert.equal(hookRunOf(line({ event: "PreToolUse", command: "node /x/other-tool/cli.js hook", ms: 5 })), null, "someone else's cli.js");
   assert.equal(hookRunOf(line({ event: "UserPromptSubmit", type: "hook_additional_context" })), null, "no command: cannot be attributed");

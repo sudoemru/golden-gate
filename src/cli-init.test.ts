@@ -135,7 +135,7 @@ test("resolveBin prefers an absolute interpreter and script over a bare name", (
 });
 
 test("on Windows an npx path keeps the exec form — a bare command does not start there — and says the cache will go", () => {
-  const r = resolveBin("C:\\Program Files\\nodejs\\node.exe", "C:\\Users\\x\\AppData\\Local\\npm-cache\\_npx\\abc\\node_modules\\open-gate\\dist\\cli.js", "win32");
+  const r = resolveBin("C:\\Program Files\\nodejs\\node.exe", "C:\\Users\\x\\AppData\\Local\\npm-cache\\_npx\\abc\\node_modules\\@sudoemru\\open-gate\\dist\\cli.js", "win32");
   assert.ok(r.exec, "exec form");
   assert.match(r.warning ?? "", /npx's cache/);
   assert.equal(resolveBin("C:\\node.exe", "C:\\og\\dist\\cli.js", "win32").warning, null);
@@ -144,7 +144,7 @@ test("on Windows an npx path keeps the exec form — a bare command does not sta
 test("resolveBin refuses to wire a temporary npx path", () => {
   // `npx open-gate init` runs from a cache directory that is deleted after; a
   // hook pointing there would silently stop recording.
-  const r = resolveBin("/usr/local/bin/node", "/Users/x/.npm/_npx/abc123/node_modules/open-gate/dist/cli.js", "linux");
+  const r = resolveBin("/usr/local/bin/node", "/Users/x/.npm/_npx/abc123/node_modules/@sudoemru/open-gate/dist/cli.js", "linux");
   assert.equal(r.command, "opengate");
   assert.match(r.warning!, /install/i);
 });
@@ -479,7 +479,7 @@ test("on Windows hooks are exec form — node.exe and the script, no shell, no P
   // the PATH Claude Code's bash saw (no hook started) and could not start as an MCP
   // server (CONNECTION_CLOSED). Exec form is what Claude Code's hooks page prescribes.
   const node = "C:\\Program Files\\nodejs\\node.exe";
-  const script = "C:\\Users\\x\\AppData\\Roaming\\npm\\node_modules\\open-gate\\dist\\cli.js";
+  const script = "C:\\Users\\x\\AppData\\Roaming\\npm\\node_modules\\@sudoemru\\open-gate\\dist\\cli.js";
   const r = resolveBin(node, script, "win32");
   assert.deepEqual(r.exec, { command: node, args: ["--disable-warning=ExperimentalWarning", script] });
   assert.equal(r.command, `"${node}" --disable-warning=ExperimentalWarning "${script}"`);
@@ -503,6 +503,6 @@ test("an MCP entry launches node and the script as separate argv, never the hook
     command: "/usr/local/bin/node",
     args: ["--disable-warning=ExperimentalWarning", "/opt/opengate/dist/cli.js"],
   });
-  assert.deepEqual(mcpLaunch("/usr/local/bin/node", "/Users/x/.npm/_npx/abc123/node_modules/open-gate/dist/cli.js", "darwin"), { command: "opengate", args: [] });
+  assert.deepEqual(mcpLaunch("/usr/local/bin/node", "/Users/x/.npm/_npx/abc123/node_modules/@sudoemru/open-gate/dist/cli.js", "darwin"), { command: "opengate", args: [] });
   assert.equal(mcpLaunch("C:\\node\\node.exe", "C:\\og\\dist\\cli.js", "win32").command, "C:\\node\\node.exe");
 });

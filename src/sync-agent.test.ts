@@ -263,7 +263,7 @@ test("Linux: a systemd user unit, quoted for spaces and specifiers, enabled --no
 });
 
 test("Windows: a Task Scheduler XML (UTF-16, battery-proof, no time limit), hidden PowerShell, created then run", () => {
-  const plan = planAgentService("win32", { ...env, userHome: "C:\\Users\\alice", opengateHome: "C:\\Users\\alice\\.opengate", node: "C:\\Program Files\\nodejs\\node.exe", script: "C:\\Users\\alice\\AppData\\Roaming\\npm\\node_modules\\open-gate\\dist\\cli.js" });
+  const plan = planAgentService("win32", { ...env, userHome: "C:\\Users\\alice", opengateHome: "C:\\Users\\alice\\.opengate", node: "C:\\Program Files\\nodejs\\node.exe", script: "C:\\Users\\alice\\AppData\\Roaming\\npm\\node_modules\\@sudoemru\\open-gate\\dist\\cli.js" });
   const bytes = plan.content as Buffer;
   assert.deepEqual([...bytes.subarray(0, 2)], [0xff, 0xfe]);
   const text = bytes.subarray(2).toString("utf16le");
@@ -272,7 +272,7 @@ test("Windows: a Task Scheduler XML (UTF-16, battery-proof, no time limit), hidd
   assert.match(text, /<ExecutionTimeLimit>PT0S<\/ExecutionTimeLimit>/);
   assert.match(text, /<MultipleInstancesPolicy>IgnoreNew<\/MultipleInstancesPolicy>/);
   assert.match(text, /-WindowStyle Hidden/);
-  assert.match(text, /&amp; 'C:\\Program Files\\nodejs\\node\.exe' 'C:\\Users\\alice\\AppData\\Roaming\\npm\\node_modules\\open-gate\\dist\\cli\.js' 'sync' 'agent'/);
+  assert.match(text, /&amp; 'C:\\Program Files\\nodejs\\node\.exe' 'C:\\Users\\alice\\AppData\\Roaming\\npm\\node_modules\\@sudoemru\\open-gate\\dist\\cli\.js' 'sync' 'agent'/);
   const svc = fakeService();
   installAgentService(plan, svc.deps);
   assert.deepEqual(svc.calls, [["schtasks", "/Create", "/TN", "opengate-sync-agent", "/XML", plan.path, "/F"], ["schtasks", "/Run", "/TN", "opengate-sync-agent"]]);

@@ -18,6 +18,7 @@
  */
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { PACKAGE_NAME } from "./pkg-name.ts";
 import { Ledger, opengateHome } from "./ledger.ts";
 import {
   channelOf, checkEnabled, compareVersions, currentVersion, isVersion, readUpdateState, refreshUpdate, writeUpdateState,
@@ -204,7 +205,7 @@ export async function runUpdate(args: string[], deps: UpdateDeps): Promise<numbe
     return 0;
   }
   if (kind === "npx") {
-    deps.out(`This runs from an npx cache; use the newer one with:\n  npx open-gate@${target} <command>`);
+    deps.out(`This runs from an npx cache; use the newer one with:\n  npx ${PACKAGE_NAME}@${target} <command>`);
     return 0;
   }
   const layout = kind === "npm" ? layoutOf(deps.entry) : null;
@@ -241,7 +242,7 @@ export async function runUpdate(args: string[], deps: UpdateDeps): Promise<numbe
     proceed: async () => {
       if (args.includes("--yes")) return true;
       if (!deps.isTTY) { needsYes = true; return false; }
-      return deps.confirm(`Install open-gate@${rel!.version} (${rel!.source}, verified) into ${layout.prefix}?`);
+      return deps.confirm(`Install ${PACKAGE_NAME}@${rel!.version} (${rel!.source}, verified) into ${layout.prefix}?`);
     },
   });
 
@@ -260,7 +261,7 @@ export async function runUpdate(args: string[], deps: UpdateDeps): Promise<numbe
     return 1;
   }
   deps.record("GateUpdated", { from: deps.current, to: rel.version, source: rel.source, sha256: res.sha256 });
-  deps.out(`Installed open-gate@${rel.version} from ${rel.source}.`);
+  deps.out(`Installed ${PACKAGE_NAME}@${rel.version} from ${rel.source}.`);
   for (const c of res.checks) deps.out(`  ✓ ${c}`);
   deps.out("  ✓ self-test: the new binary runs (`opengate --version`, `help`)");
   deps.out(`  Previous version kept for rollback: ${res.rollbackTgz}`);

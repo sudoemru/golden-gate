@@ -32,4 +32,4 @@ echo "  new=$new"
 [ "$(grep -c opengate "$HOME/.claude/settings.json")" = "$hooks_before" ] && r hooks-survive ok || r hooks-survive bad "hook entries changed"
 out=$(opengate doctor 2>&1); bad=$(echo "$out" | grep '^ *!!' | grep -v 'ledger backup\|mcp registered')
 [ -z "$bad" ] && r doctor-after-update ok || r doctor-after-update bad "$bad"
-ls "$PFX/lib/node_modules" | grep -v '^open-gate$' | grep -q . && r no-leftovers bad "$(ls $PFX/lib/node_modules)" || r no-leftovers ok
+ls "$PFX/lib/node_modules" | grep -v '^@sudoemru$' | grep -q . && r no-leftovers bad "$(ls $PFX/lib/node_modules)" || r no-leftovers ok

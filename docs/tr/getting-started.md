@@ -16,7 +16,7 @@ Paket henüz npm'de değil. Bir sürüm tarball'ından kurun ya da kaynaktan pak
 
 ```sh
 npm ci && npm run build && npm pack
-sh scripts/install.sh --source ./open-gate-<sürüm>.tgz
+sh scripts/install.sh --source ./sudoemru-open-gate-<sürüm>.tgz
 ```
 
 Windows ve yükseltme dahil tam anlatım [README'de](../../README.md#install).

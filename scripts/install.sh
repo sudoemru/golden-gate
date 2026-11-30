@@ -2,8 +2,8 @@
 # Golden Gate installer for macOS and Linux (POSIX sh).
 #
 #   sh install.sh                                  # npm, tag "beta" (once published)
-#   sh install.sh --source ./open-gate-0.9.0-beta.3.tgz
-#   sh install.sh --source https://github.com/<owner>/<repo>/releases/download/v0.9.0-beta.3/open-gate-0.9.0-beta.3.tgz
+#   sh install.sh --source ./sudoemru-open-gate-0.9.0-beta.3.tgz
+#   sh install.sh --source https://github.com/<owner>/<repo>/releases/download/v0.9.0-beta.3/sudoemru-open-gate-0.9.0-beta.3.tgz
 #   sh install.sh --uninstall
 #
 # What it does: checks Node, verifies the tarball's sha256 when a checksum is
@@ -16,7 +16,7 @@
 
 set -eu
 
-PKG=open-gate
+PKG=@sudoemru/open-gate
 MIN_NODE="22.13"
 
 source_arg=${OPENGATE_INSTALL_SOURCE:-}
@@ -30,7 +30,7 @@ tmpdir=
 usage() {
     cat >&2 <<'EOF'
 Usage: install.sh [options]
-  --source <spec>      npm spec (open-gate@beta), local .tgz path, or https URL of a .tgz
+  --source <spec>      npm spec (@sudoemru/open-gate@beta), local .tgz path, or https URL of a .tgz
   --tag <tag>          npm dist-tag when no --source is given (default: beta)
   --sha256 <hex>       expected sha256 of the tarball
   --checksums <f|url>  a SHA256SUMS file (path or https URL); matched by file name
@@ -179,7 +179,7 @@ prepare_source() {
                     fi
                 fi
             else
-                # An npm spec (open-gate@beta, a registry name). npm checks the
+                # An npm spec (@sudoemru/open-gate@beta, a registry name). npm checks the
                 # registry's integrity hash itself; a tarball checksum does not apply.
                 case $src in
                     *.tgz|*.tar.gz|./*|/*) fail "file not found: $src" ;;
@@ -280,6 +280,10 @@ main() {
     prepare_source
 
     echo "Installing Golden Gate into $prefix"
+    # Up to 0.9.0-beta.30 the package was called open-gate; both names own the `opengate` bin link.
+    if [ -d "$prefix/lib/node_modules/open-gate" ]; then
+        npm uninstall -g --prefix "$prefix" open-gate >/dev/null 2>&1 || true
+    fi
     mkdir -p "$prefix" || fail "cannot create $prefix."
     npm install -g --prefix "$prefix" --no-fund --no-audit "$pkg_spec" \
         || fail "npm could not install Golden Gate from $pkg_spec into $prefix (a folder you cannot write to? pass --prefix <dir you own>)."

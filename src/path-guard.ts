@@ -657,12 +657,12 @@ const CONFIG_ALT = [
 export const CONFIG_TARGET = `${HEAD}(?:${CONFIG_ALT})${TAIL}`;
 
 /**
- * The gate's own installed package and its binary (#211): `…/node_modules/open-gate/…` (the npm prefix's copy, whatever the
+ * The gate's own installed package and its binary (#211): `…/node_modules/@sudoemru/open-gate/…` (or the pre-beta.31 `…/node_modules/open-gate/…`; the npm prefix's copy, whatever the
  * prefix) and a `bin/opengate` shim. Writing, copying over or removing them replaces the gate as `opengate update` would.
  * `open-gate-docs`, `open-graph-…` and a project's own `open-gate/` folder outside node_modules are not this.
  */
-const INSTALL_TARGET = `(?:${HEAD}(?:node_modules/open-?gate(?:/[^\\s"';&|)]*)?|bin/open-?gate(?:\\.cmd)?)${TAIL}|\\$\\(\\s*(?:npm|pnpm|yarn)\\s+root\\s+(?:-g|--global)\\s*\\)/open-?gate(?:/[^\\s"';&|)]*)?${TAIL})`;
-const INSTALL_DIR = `${HEAD}node_modules/open-?gate/?`;
+const INSTALL_TARGET = `(?:${HEAD}(?:node_modules/(?:@sudoemru/)?open-?gate(?:/[^\\s"';&|)]*)?|bin/open-?gate(?:\\.cmd)?)${TAIL}|\\$\\(\\s*(?:npm|pnpm|yarn)\\s+root\\s+(?:-g|--global)\\s*\\)/(?:@sudoemru/)?open-?gate(?:/[^\\s"';&|)]*)?${TAIL})`;
+const INSTALL_DIR = `${HEAD}node_modules/(?:@sudoemru/)?open-?gate/?`;
 
 /** Directories whose contents are the files above (for `cp x .claude/`). */
 const CONFIG_DIR = `${HEAD}(?:\\.opengate|\\.claude|\\.codex|\\.cursor|\\.gemini|\\.antigravity|\\.copilot|\\.hermes|\\.openclaw|\\.flowly)/?`;

@@ -21,10 +21,11 @@ import { deadline } from "./deadline.ts";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
+import { REGISTRY_URL } from "./pkg-name.ts";
 import { fileURLToPath } from "node:url";
 import { opengateHome } from "./ledger.ts";
 
-export const DEFAULT_REGISTRY = "https://registry.npmjs.org/open-gate";
+export const DEFAULT_REGISTRY = REGISTRY_URL;
 export const REFRESH_MS = 24 * 3_600_000;
 export const RETRY_MS = 3_600_000;
 export const TIMEOUT_MS = 1_500;

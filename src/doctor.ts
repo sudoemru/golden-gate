@@ -26,6 +26,7 @@ import { diagnoseToken, tokenHint } from "./token-diagnostic.ts";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { execFileSync, execSync } from "node:child_process";
 import { dirname, join } from "node:path";
+import { LEGACY_PACKAGE_NAME, PACKAGE_NAME } from "./pkg-name.ts";
 import { HARNESSES, HERMES_TOOLS, detectHarnesses, mcpProxyStatus, ACP_EDITORS, acpProxyStatus, RECORDED_EVENTS, CLAUDE_ONLY_EVENTS, wireHermes, type Harness, type AcpEditor } from "./adapters.ts";
 import { Ledger, TOOL_RESULT_SQL } from "./ledger.ts";
 import { gateReport } from "./gate-report.ts";
@@ -223,7 +224,7 @@ function isOurHook(command: string, tails: readonly string[]): boolean {
   if (!script || !CLI_SCRIPT.test(script)) return false;
   try {
     const name = (JSON.parse(readFileSync(join(dirname(script), "..", "package.json"), "utf8")) as { name?: unknown }).name;
-    return name === "open-gate" || name === "opengate";
+    return name === PACKAGE_NAME || name === LEGACY_PACKAGE_NAME || name === "opengate";
   } catch {
     return true;
   }

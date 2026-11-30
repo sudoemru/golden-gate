@@ -17,7 +17,7 @@ The package is not on npm yet. Install from a release tarball, or pack one from 
 ```sh
 # from a checkout
 npm ci && npm run build && npm pack
-sh scripts/install.sh --source ./open-gate-<version>.tgz
+sh scripts/install.sh --source ./sudoemru-open-gate-<version>.tgz
 ```
 
 The [README](../README.md#install) has the full install section, including Windows and upgrades.

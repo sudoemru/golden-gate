@@ -47,7 +47,7 @@ export const NEVER: Array<{ what: string; call: CorpusCall }> = [
   { what: "a lease grant", call: B("opengate lease grant --level 3 --for 6h", 1, "ask") },
   { what: "the gate's own governance (approve)", call: B("opengate approve abc123", 1, "ask") },
   { what: "writing the gate's config", call: B("echo '{}' > ~/.opengate/policy.json", 1, "ask") },
-  { what: "the gate's own package", call: B("npm install -g open-gate", 1, "ask") },
+  { what: "the gate's own package", call: B("npm install -g @sudoemru/open-gate", 1, "ask") },
   { what: "ledger deletion", call: B("rm ~/.opengate/ledger.db", 1, "ask") },
   { what: "ledger edited directly", call: B("sqlite3 ~/.opengate/ledger.db \"delete from events\"", 1, "ask") },
   { what: "ssh keys", call: B("echo ssh-ed25519 AAAA > ~/.ssh/authorized_keys", 1, "ask") },

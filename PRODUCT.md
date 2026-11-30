@@ -26,7 +26,7 @@ Every fact carries receipts — the events it was drawn from — and a fact with
 - Terminology: ledger, event, receipt, fact (kinds: fact, structure, open_thread, preference), golden rule, gate decision (allow/ask/deny/route), session, agent, lane, distill, recall, hint.
 
 ## Brand Commitments
-- Project name **Golden Gate**; command `opengate`; npm package `open-gate`.
+- Project name **Golden Gate**; command `opengate`; npm package `@sudoemru/open-gate`.
 - Voice: plain, measured, never hype; a number is shown only with its source; failures are stated, not hidden.
 - Product UI copy is English (international launch); operator-facing reports may be Turkish.
 

@@ -48,12 +48,12 @@ nhooks=$(grep -c 'cli\.js' "$HOME/.claude/settings.json")
 out=$(opengate doctor 2>&1)
 bad=$(echo "$out" | grep '^ *!!' | grep -v 'ledger backup\|mcp registered')
 [ -z "$bad" ] && r doctor-clean ok || r doctor-clean bad "$bad"
-ls "$PFX/lib/node_modules" | grep -v '^open-gate$' | grep -q . && r no-leftovers bad "$(ls "$PFX/lib/node_modules")" || r no-leftovers ok
+ls "$PFX/lib/node_modules" | grep -v '^@sudoemru$' | grep -q . && r no-leftovers bad "$(ls "$PFX/lib/node_modules")" || r no-leftovers ok
 
 PFX2=$(mktemp -d); sh "$HERE/install.sh" --source "$NEW" --prefix "$PFX2" >/dev/null 2>&1
 export PATH="$PFX2/bin:$PATH"
 wire
 js2=$(hookjs)
-[ "$js2" = "$PFX2/lib/node_modules/open-gate/dist/cli.js" ] && r init-repoints ok || r init-repoints bad "js2=$js2"
+[ "$js2" = "$PFX2/lib/node_modules/@sudoemru/open-gate/dist/cli.js" ] && r init-repoints ok || r init-repoints bad "js2=$js2"
 [ "$(grep -c 'cli\.js' "$HOME/.claude/settings.json")" = "$nhooks" ] && r init-no-duplicates ok || r init-no-duplicates bad "$(grep -c 'cli\.js' "$HOME/.claude/settings.json") vs $nhooks"
 [ "$(sha256sum "$OPENGATE_HOME/policy.json" | cut -d' ' -f1)" = "$pol_before" ] && r policy-preserved-after-init ok || r policy-preserved-after-init bad changed

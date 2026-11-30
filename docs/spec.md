@@ -5,7 +5,7 @@
 
 **Durum:** F0 defter + F1 ölçüm canlı (05.09.2026) · **Sonraki:** F2 Beyin
 **Lisans modeli:** open-core — motor MIT, bulut/takım katmanı paralı
-**Paket:** npm `open-gate` · komut `opengate` · domain `opengate.run`
+**Paket:** npm `@sudoemru/open-gate` · komut `opengate` · domain `opengate.run`
 
 ---
 
@@ -194,7 +194,7 @@ kırpıldığı için ham bayt `originalBytes` işaretinden okunur. Çıktı her
 | Konu | Durum |
 |---|---|
 | `opengate.run` + `opengatehq.com` satın alma | **Emru'da** |
-| npm `open-gate` yayını (adı kapatır) | **Emru'da — Dağıtım 1/3, F1'i beklemez** |
+| npm `@sudoemru/open-gate` yayını (adı kapatır) | **Emru'da — Dağıtım 1/3, F1'i beklemez** |
 | GitHub repo public açılışı | **Emru'da — Dağıtım 1/3** |
 | Damıtma hangi modelle (yerel Ollama / ucuz uzak) | F2 planında; maliyet kendi kendini yemesin |
 

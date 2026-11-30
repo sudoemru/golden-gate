@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, e.g. v0.9.0-beta.30"
+        description: "Release tag, e.g. v0.9.0-beta.31"
         required: true
 
 permissions:
@@ -29,8 +29,8 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           mkdir rel && cd rel
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'open-gate-*.tgz' -p SHA256SUMS
-          grep 'open-gate-.*\.tgz' SHA256SUMS | sha256sum -c -
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'sudoemru-open-gate-*.tgz' -p SHA256SUMS
+          grep 'sudoemru-open-gate-.*\.tgz' SHA256SUMS | sha256sum -c -
       - name: npm publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -38,6 +38,6 @@ jobs:
         run: |
           VERSION="${TAG#v}"
           test -n "${NODE_AUTH_TOKEN}" || { echo "::error::NPM_TOKEN secret is not set"; exit 1; }
-          npm publish "./rel/open-gate-${VERSION}.tgz" --tag beta --provenance --access public
+          npm publish "./rel/sudoemru-open-gate-${VERSION}.tgz" --tag beta --provenance --access public
           sleep 20
-          npm view "open-gate@${VERSION}" version
+          npm view "@sudoemru/open-gate@${VERSION}" version

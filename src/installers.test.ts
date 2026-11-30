@@ -22,7 +22,7 @@ test("sh: a download cut short runs nothing", { skip: SKIP_SH }, () => {
   for (const fraction of [0.3, 0.6, 0.9, 0.99]) {
     const cut = join(dir, `cut-${fraction}.sh`);
     writeFileSync(cut, shell.slice(0, Math.floor(shell.length * fraction)));
-    const r = spawnSync("sh", [cut, "--source", "open-gate@beta", "--prefix", prefix], { encoding: "utf8", env: { ...process.env, HOME: dir } });
+    const r = spawnSync("sh", [cut, "--source", "@sudoemru/open-gate@beta", "--prefix", prefix], { encoding: "utf8", env: { ...process.env, HOME: dir } });
     assert.equal(existsSync(prefix), false, `cut at ${fraction} created ${prefix}`);
     assert.doesNotMatch(r.stdout, /Installing Golden Gate/, `cut at ${fraction}`);
   }

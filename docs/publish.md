@@ -30,6 +30,8 @@ npm view opengate name version   # var: başkasının, 0.2.12
 
 ## 3. İsim kararı: `open-gate` mi, kapsamlı mı?
 
+> **Karar (0.9.0-beta.31):** npm `open-gate` adını "too similar to existing package opengate" diye reddetti; paket artık **`@sudoemru/open-gate`** (komut `opengate`, tarball `sudoemru-open-gate-<sürüm>.tgz`). Aşağıdaki tablo tarihsel. Kod tarafında tek kaynak: `src/pkg-name.ts`.
+
 | Seçenek | Artı | Eksi |
 |---|---|---|
 | **`open-gate`** (şimdiki) | Hiçbir kod değişmez; `npm i -g open-gate@beta` | npm "çok benzer isim" kuralı `opengate` ile çarpışabilir (noktalama farkı). Bunu yayın denemeden **doğrulayamayız**; ilk publish `403 … too similar to existing package opengate` verirse Seçenek B. |

@@ -1,5 +1,5 @@
 // A stand-in for api.github.com/repos/<owner>/<repo> on loopback, for `opengate update` tests.
-//   node fake-github-release.mjs <port> <dir with open-gate-X.tgz + SHA256SUMS> [--tamper]
+//   node fake-github-release.mjs <port> <dir with sudoemru-open-gate-X.tgz + SHA256SUMS> [--tamper]
 // GET /releases?per_page=30 → one prerelease for the tarball in <dir>; GET /dl/<name> → the file.
 // --tamper flips a byte of the tarball when served (SHA256SUMS stays honest) so the update must refuse.
 import { createServer } from "node:http";
@@ -7,9 +7,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [port, dir, flag] = [Number(process.argv[2]), process.argv[3], process.argv[4]];
-const tgz = readdirSync(dir).find((f) => /^open-gate-.+\.tgz$/.test(f));
-if (!tgz) throw new Error(`no open-gate-*.tgz in ${dir}`);
-const version = tgz.slice("open-gate-".length, -".tgz".length);
+const tgz = readdirSync(dir).find((f) => /^sudoemru-open-gate-.+\.tgz$/.test(f));
+if (!tgz) throw new Error(`no sudoemru-open-gate-*.tgz in ${dir}`);
+const version = tgz.slice("sudoemru-open-gate-".length, -".tgz".length);
 const base = `http://127.0.0.1:${port}`;
 const assets = [tgz, "SHA256SUMS"].map((name) => ({ name, browser_download_url: `${base}/dl/${name}` }));
 const release = [{ tag_name: `v${version}`, prerelease: true, draft: false, body: `fake release ${version}`, assets }];

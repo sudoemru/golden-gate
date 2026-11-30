@@ -133,7 +133,7 @@ test("spawnRefresh: only when stale, enabled, and never under the test runner wi
 function deps(over: Partial<UpdateDeps> & { home: string }) {
   const log = { out: [] as string[], err: [] as string[], exec: [] as string[][], rec: [] as Array<[string, Record<string, unknown>]>, sched: [] as string[][], removed: 0 };
   const d: UpdateDeps = {
-    env: {}, now: () => NOW, current: "0.6.0", entry: "/g/lib/node_modules/open-gate/dist/cli.js", isTTY: true, kind: "npm",
+    env: {}, now: () => NOW, current: "0.6.0", entry: "/g/lib/node_modules/@sudoemru/open-gate/dist/cli.js", isTTY: true, kind: "npm",
     fetch: reg({ latest: "0.7.0" }) as unknown as typeof fetch,
     out: (s) => log.out.push(s), err: (s) => log.err.push(s),
     confirm: async () => true,
@@ -151,7 +151,7 @@ test("git checkout and npx cache are told what to run, nothing is executed", asy
   assert.match(x.log.out.join("\n"), /git pull && npm run build/); assert.equal(x.log.exec.length, 0);
   x = deps({ home, kind: "npx" });
   await runUpdate(["--yes"], x.d);
-  assert.match(x.log.out.join("\n"), /npx open-gate@0\.7\.0/); assert.equal(x.log.exec.length, 0);
+  assert.match(x.log.out.join("\n"), /npx @sudoemru\/open-gate@0\.7\.0/); assert.equal(x.log.exec.length, 0);
   done(home);
 });
 
@@ -208,9 +208,9 @@ test("--auto on is refused (no silent installs); --auto off removes an old timer
 });
 
 test("detectInstall: npx cache, git checkout, npm prefix, unknown", () => {
-  assert.equal(detectInstall("/h/.npm/_npx/abc/node_modules/open-gate/dist/cli.js", () => false), "npx");
+  assert.equal(detectInstall("/h/.npm/_npx/abc/node_modules/@sudoemru/open-gate/dist/cli.js", () => false), "npx");
   assert.equal(detectInstall("/src/opengate/src/cli.ts", (p) => p.replace(/\\/g, "/") === "/src/opengate/.git"), "git");
-  assert.equal(detectInstall("/usr/lib/node_modules/open-gate/dist/cli.js", () => false), "npm");
+  assert.equal(detectInstall("/usr/lib/node_modules/@sudoemru/open-gate/dist/cli.js", () => false), "npm");
   assert.equal(detectInstall("/opt/x/cli.js", () => false), "unknown");
 });
 
@@ -262,7 +262,7 @@ test("a live refresh against a local registry; a non-TTY CLI run prints nothing 
   await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", ok));
   // Close on any exit path: a failed assertion below must not leave the listener holding the runner open forever.
   t.after(() => { srv.closeAllConnections(); srv.close(); });
-  const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}/open-gate`;
+  const url = `http://127.0.0.1:${(srv.address() as { port: number }).port}/@sudoemru%2fopen-gate`;
   const r = await refreshUpdate("0.6.0", { home, env: {}, registry: url });
   assert.equal(r.offer?.latest, "99.1.0");
   assert.equal(seenAccept, "application/vnd.npm.install-v1+json");

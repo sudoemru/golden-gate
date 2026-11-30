@@ -288,7 +288,7 @@ function twoScriptLayout() {
   const f = install();
   const node = "/opt/node/bin/node --disable-warning=ExperimentalWarning";
   const devScript = "/nonexistent/work/og-int/dist/cli.js"; // adds no "opengate"/"open-gate" to the path
-  const instDir = join(f.dir, "lib", "node_modules", "open-gate", "dist");
+  const instDir = join(f.dir, "lib", "node_modules", "@sudoemru", "open-gate", "dist");
   mkdirSync(instDir, { recursive: true });
   const instScript = join(instDir, "cli.js");
   writeFileSync(instScript, "");

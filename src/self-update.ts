@@ -22,6 +22,7 @@ import { accessSync, constants, existsSync, mkdirSync, readdirSync, realpathSync
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join, sep } from "node:path";
 import { deadline } from "./deadline.ts";
+import { LEGACY_PACKAGE_NAME, PACKAGE_NAME, TARBALL_PREFIX } from "./pkg-name.ts";
 import {
   DEFAULT_GITHUB_API, DEFAULT_REGISTRY, compareVersions, isVersion, pickByChannel, pickGithubRelease,
   type Channel, type GithubRelease, type UpdateEnv, type UpdateVia,
@@ -92,7 +93,7 @@ async function getJson(net: Net, url: string, headers: Record<string, string>): 
 }
 
 const tokenOf = (env: UpdateEnv): string | undefined => env.GH_TOKEN || env.GITHUB_TOKEN || undefined;
-export const tarballName = (v: string): string => `open-gate-${v}.tgz`;
+export const tarballName = (v: string): string => `${TARBALL_PREFIX}-${v}.tgz`;
 
 export type Want = { source: UpdateVia | "auto"; channel: Channel; to?: string };
 
@@ -287,12 +288,17 @@ async function checkProvenance(rel: Release, sha512Hex: string, net: Net): Promi
 
 export type Layout = { prefix: string; pkgDir: string };
 
-/** `<prefix>/lib/node_modules/open-gate` (unix) or `<prefix>/node_modules/open-gate` (Windows) from the entry file. */
+/**
+ * `<prefix>/lib/node_modules/@sudoemru/open-gate` (unix) or `<prefix>/node_modules/@sudoemru/open-gate` (Windows) from the
+ * entry file. A copy installed under the old unscoped name (`…/node_modules/open-gate`, up to beta.30) is still ours.
+ */
 export function layoutOf(entry: string): Layout | null {
   const parts = entry.split(sep);
   const i = parts.lastIndexOf("node_modules");
-  if (i < 1 || parts[i + 1] !== "open-gate") return null;
-  const pkgDir = parts.slice(0, i + 2).join(sep) || sep;
+  if (i < 1) return null;
+  const depth = parts[i + 1] === "@sudoemru" && parts[i + 2] === "open-gate" ? 3 : parts[i + 1] === LEGACY_PACKAGE_NAME ? 2 : 0;
+  if (!depth) return null;
+  const pkgDir = parts.slice(0, i + depth).join(sep) || sep;
   const above = parts.slice(0, i);
   if (above[above.length - 1] === "lib" && above.length > 1) above.pop();
   const prefix = above.join(sep) || sep;
@@ -301,8 +307,10 @@ export function layoutOf(entry: string): Layout | null {
 
 /** Null when we may install there; otherwise the reason, in plain words. */
 export function writableProblem(l: Layout): string | null {
-  const nodeModules = dirname(l.pkgDir);
-  for (const p of [l.prefix, nodeModules, l.pkgDir, join(l.prefix, "bin")]) {
+  const parent = dirname(l.pkgDir);
+  const scoped = basename(parent).startsWith("@"); // …/node_modules/@sudoemru/open-gate: npm writes the scope dir and node_modules both
+  const nodeModules = scoped ? dirname(parent) : parent;
+  for (const p of [l.prefix, nodeModules, ...(scoped ? [parent] : []), l.pkgDir, join(l.prefix, "bin")]) {
     if (!existsSync(p)) { if (p === join(l.prefix, "bin")) continue; return `${p} does not exist`; }
     try { accessSync(p, constants.W_OK); } catch {
       return `${p} is not writable by this user. opengate update never uses sudo: reinstall into a prefix you own (scripts/install.sh --prefix ~/.local) or fix the permissions yourself.`;
@@ -330,6 +338,11 @@ const run = (file: string, args: string[], env: NodeJS.ProcessEnv, timeout = 180
 export function npmInstaller(env: NodeJS.ProcessEnv = process.env): Installer {
   return {
     install(tgz, prefix) {
+      // The package changed its name in beta.31: both names own the `opengate` bin link, so the other one goes first.
+      const scoped = basename(tgz).startsWith(`${TARBALL_PREFIX}-`);
+      const other = scoped ? LEGACY_PACKAGE_NAME : PACKAGE_NAME;
+      const nm = process.platform === "win32" ? join(prefix, "node_modules") : join(prefix, "lib", "node_modules");
+      if (existsSync(join(nm, ...other.split("/")))) run(npmBin(), ["uninstall", "-g", "--prefix", prefix, other], env);
       const r = run(npmBin(), ["install", "-g", "--prefix", prefix, "--no-audit", "--no-fund", tgz], env);
       return { ok: r.status === 0, detail: ((r.stderr || r.stdout || r.error?.message) ?? "").trim().split("\n").slice(-3).join(" | ") };
     },
@@ -359,7 +372,7 @@ export function npmInstaller(env: NodeJS.ProcessEnv = process.env): Installer {
 /** The tarballs kept for the way back; only the newest `keep` survive. */
 export function pruneCache(dir: string, keep = 3): void {
   try {
-    const files = readdirSync(dir).filter((n) => /^open-gate-.*\.tgz$/.test(n)).map((n) => ({ n, t: statSync(join(dir, n)).mtimeMs }));
+    const files = readdirSync(dir).filter((n) => /^(?:sudoemru-)?open-gate-.*\.tgz$/.test(n)).map((n) => ({ n, t: statSync(join(dir, n)).mtimeMs }));
     files.sort((a, b) => b.t - a.t);
     for (const f of files.slice(keep)) unlinkSync(join(dir, f.n));
   } catch { /* best effort */ }

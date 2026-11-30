@@ -22,6 +22,7 @@ import { redact, redactValue, findings, critical } from "./redact.ts";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, copyFileSync, rmSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { PACKAGE_NAME } from "./pkg-name.ts";
 import { compareResults, exitCodeOf, renderComparison, stampDigest } from "./measure-compare.ts";
 import { Ledger, defaultDbPath, opengateHome, type EventInput, type LedgerEvent } from "./ledger.ts";
 import { SEMCONV, countSpans, ledgerToOtlp, postOtlp } from "./otel-export.ts";
@@ -337,7 +338,7 @@ export function resolveBin(execPath: string, scriptPath: string, platform: NodeJ
     // and says the cache will go (04.10 CI: this branch used to return before the npx check, silently).
     return {
       command: `"${execPath}" ${QUIET} "${scriptPath}"`,
-      warning: npx ? "Wired a path inside npx's cache, which is deleted later — the hooks will stop then.\nInstall it for real so they keep working:  npm install -g open-gate" : null,
+      warning: npx ? `Wired a path inside npx's cache, which is deleted later — the hooks will stop then.\nInstall it for real so they keep working:  npm install -g ${PACKAGE_NAME}` : null,
       exec: { command: execPath, args: [QUIET, scriptPath] },
     };
   }
@@ -346,7 +347,7 @@ export function resolveBin(execPath: string, scriptPath: string, platform: NodeJ
       command: "opengate",
       warning:
         "Wired the bare command `opengate`, because npx runs from a cache directory that is deleted afterwards.\n" +
-        "Install it for real so the hooks keep working:  npm install -g open-gate",
+        `Install it for real so the hooks keep working:  npm install -g ${PACKAGE_NAME}`,
     };
   }
   return { command: `${execPath} ${QUIET} ${scriptPath}`, warning: null };

@@ -3,10 +3,10 @@
 # the Windows CI leg runs the contract tests in src/installers.test.ts.
 #
 #   .\install.ps1                                  # npm, tag "beta" (once published)
-#   .\install.ps1 -Source .\open-gate-0.9.0-beta.3.tgz
-#   .\install.ps1 -Source https://github.com/<owner>/<repo>/releases/download/v0.9.0-beta.3/open-gate-0.9.0-beta.3.tgz
+#   .\install.ps1 -Source .\sudoemru-open-gate-0.9.0-beta.3.tgz
+#   .\install.ps1 -Source https://github.com/<owner>/<repo>/releases/download/v0.9.0-beta.3/sudoemru-open-gate-0.9.0-beta.3.tgz
 #   .\install.ps1 -Uninstall
-#   & ([scriptblock]::Create((irm <URL>/install.ps1))) -Source .\open-gate.tgz
+#   & ([scriptblock]::Create((irm <URL>/install.ps1))) -Source .\sudoemru-open-gate.tgz
 #
 # Checks Node, verifies the tarball's sha256 when a checksum is available
 # (-Sha256 <hex>, -Checksums <file|https-url>, or a SHA256SUMS next to the
@@ -30,7 +30,7 @@ param(
 
 & {
     $ErrorActionPreference = "Stop"
-    $package = "open-gate"
+    $package = "@sudoemru/open-gate"
     $tempDir = $null
 
     function Stop-Install {
@@ -223,6 +223,10 @@ param(
 
         Write-Host "Installing Golden Gate into $Prefix"
         [void](New-Item -ItemType Directory -Force -Path $Prefix)
+        # Up to 0.9.0-beta.30 the package was called open-gate; both names own the opengate bin link.
+        if (Test-Path -LiteralPath (Join-Path $Prefix "node_modules\open-gate")) {
+            Invoke-Native "npm.cmd" @("uninstall", "-g", "--prefix", $Prefix, "open-gate") "Removing the old open-gate package"
+        }
         Invoke-Native "npm.cmd" @("install", "-g", "--prefix", $Prefix, "--no-fund", "--no-audit", $spec) "Installing Golden Gate from $spec"
 
         $new = Get-InstalledVersion $Prefix

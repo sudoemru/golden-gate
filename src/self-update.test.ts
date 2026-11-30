@@ -43,18 +43,18 @@ async function fakeWorld(t: { after: (f: () => void) => void }, opts: { npm?: { 
     if (nm) {
       const n = opts.npm?.find((x) => x.v === nm[1]); if (!n) return json({}, 404);
       const b = bytesOf(n.v);
-      const dist: Record<string, unknown> = { tarball: `${base}/tar/open-gate-${n.v}.tgz` };
+      const dist: Record<string, unknown> = { tarball: `${base}/tar/sudoemru-open-gate-${n.v}.tgz` };
       if (n.integrity !== "none") dist.integrity = n.integrity === "wrong" ? `sha512-${Buffer.from("nope").toString("base64")}` : `sha512-${sha512(b, "base64")}`;
       if (n.att && n.att !== "none") dist.attestations = { url: `${base}/att/${n.v}` };
       return json({ version: n.v, dist });
     }
-    const tm = /^\/tar\/open-gate-(.+)\.tgz$/.exec(url);
+    const tm = /^\/tar\/sudoemru-open-gate-(.+)\.tgz$/.exec(url);
     if (tm) { res.end(bytesOf(tm[1]!)); return; }
     const am = /^\/att\/(.+)$/.exec(url);
     if (am) {
       const n = opts.npm!.find((x) => x.v === am[1])!;
       const digest = n.att === "other" ? sha512("other", "hex") : sha512(bytesOf(n.v), "hex");
-      const payload = Buffer.from(JSON.stringify({ subject: [{ name: `pkg:npm/open-gate@${n.v}`, digest: { sha512: digest } }] })).toString("base64");
+      const payload = Buffer.from(JSON.stringify({ subject: [{ name: `pkg:npm/%40sudoemru/open-gate@${n.v}`, digest: { sha512: digest } }] })).toString("base64");
       return json({ attestations: [{ predicateType: "https://slsa.dev/provenance/v1", bundle: { dsseEnvelope: { payload } } }] });
     }
     json({}, 404);
@@ -73,7 +73,7 @@ function fakeInstaller(o: { bad?: string[]; installFails?: string[]; packFails?:
   let installed = "0.9.0-beta.2";
   const inst: Installer = {
     install(tgz, prefix) {
-      const v = /open-gate-(.+)\.tgz$/.exec(tgz)![1]!;
+      const v = /sudoemru-open-gate-(.+)\.tgz$/.exec(tgz)![1]!;
       calls.push(`install ${v} -> ${prefix}`);
       if (o.installFails?.includes(v)) return { ok: false, detail: "npm exploded" };
       installed = v;
@@ -83,7 +83,7 @@ function fakeInstaller(o: { bad?: string[]; installFails?: string[]; packFails?:
       calls.push("pack");
       if (o.packFails) return null;
       mkdirSync(dest, { recursive: true });
-      const p = join(dest, "open-gate-0.9.0-beta.2.tgz");
+      const p = join(dest, "sudoemru-open-gate-0.9.0-beta.2.tgz");
       writeFileSync(p, "previous-version-bytes");
       return p;
     },
@@ -98,9 +98,9 @@ function fakeInstaller(o: { bad?: string[]; installFails?: string[]; packFails?:
 function world(base: string, over: Partial<UpdateDeps> & { gh?: boolean } = {}) {
   const dir = tmp();
   const prefix = join(dir, "prefix");
-  mkdirSync(join(prefix, "lib", "node_modules", "open-gate", "dist"), { recursive: true });
+  mkdirSync(join(prefix, "lib", "node_modules", "@sudoemru", "open-gate", "dist"), { recursive: true });
   mkdirSync(join(prefix, "bin"), { recursive: true });
-  const entry = join(prefix, "lib", "node_modules", "open-gate", "dist", "cli.js");
+  const entry = join(prefix, "lib", "node_modules", "@sudoemru", "open-gate", "dist", "cli.js");
   const home = join(dir, "home");
   mkdirSync(home);
   const log = { out: [] as string[], err: [] as string[], rec: [] as Array<[string, Record<string, unknown>]> };
@@ -123,7 +123,7 @@ async function ghWorld(t: { after: (f: () => void) => void }, rels: Rel[]) {
   const bytesOf = (r: Rel) => r.bytes ?? Buffer.from(`fake-tarball-${r.v}-${"x".repeat(200)}`);
   const sumsOf = (r: Rel) => {
     const real = sha256(bytesOf(r));
-    const file = `open-gate-${r.v}.tgz`;
+    const file = `sudoemru-open-gate-${r.v}.tgz`;
     if (r.sums === "wrong") return `${"0".repeat(64)}  ${file}\n`;
     if (r.sums === "missing") return `${real}  something-else.tgz\n`;
     return `${real}  ${file}\n${"a".repeat(64)}  install.sh\n`;
@@ -134,7 +134,7 @@ async function ghWorld(t: { after: (f: () => void) => void }, rels: Rel[]) {
     const rel = (r: Rel) => ({
       tag_name: `v${r.v}`, draft: false, prerelease: !!r.pre, body: r.body ?? `Notes for ${r.v}\n- change one\n- change two`,
       assets: [
-        { name: `open-gate-${r.v}.tgz`, url: `${base}/dl/${r.v}/tgz`, browser_download_url: `${base}/dl/${r.v}/tgz` },
+        { name: `sudoemru-open-gate-${r.v}.tgz`, url: `${base}/dl/${r.v}/tgz`, browser_download_url: `${base}/dl/${r.v}/tgz` },
         ...(r.sums === "nosums" ? [] : [{ name: "SHA256SUMS", url: `${base}/dl/${r.v}/sums`, browser_download_url: `${base}/dl/${r.v}/sums` }]),
       ],
     });
@@ -185,8 +185,8 @@ test("github: update verifies SHA256SUMS, keeps the previous version, installs, 
   assert.deepEqual(inst.calls, ["pack", `install 0.9.0-beta.3 -> ${w.prefix}`, "selftest 0.9.0-beta.3 (installed 0.9.0-beta.3)"]);
   const ev = w.log.rec.find((r) => r[0] === "GateUpdated")!;
   assert.deepEqual(ev[1], { from: "0.9.0-beta.2", to: "0.9.0-beta.3", source: "github", sha256: sha256(g.bytesOf({ v: "0.9.0-beta.3" })) });
-  assert.deepEqual(readFileSync(join(w.home, "update-cache", "open-gate-0.9.0-beta.3.tgz")), g.bytesOf({ v: "0.9.0-beta.3" }));
-  assert.ok(existsSync(join(w.home, "update-cache", "previous", "open-gate-0.9.0-beta.2.tgz")), "previous tarball is kept in the cache dir");
+  assert.deepEqual(readFileSync(join(w.home, "update-cache", "sudoemru-open-gate-0.9.0-beta.3.tgz")), g.bytesOf({ v: "0.9.0-beta.3" }));
+  assert.ok(existsSync(join(w.home, "update-cache", "previous", "sudoemru-open-gate-0.9.0-beta.2.tgz")), "previous tarball is kept in the cache dir");
   assert.match(w.log.out.join("\n"), /sha256 matches SHA256SUMS/);
   assert.match(w.log.out.join("\n"), /re-run `opengate init`/);
   rmTree(w.dir);
@@ -213,7 +213,7 @@ test("checksum mismatch → refuse: nothing installed, nothing kept, no GateUpda
     assert.equal(await runUpdate(["--yes", "--source", "github"], w.d), 1, sums);
     assert.deepEqual(inst.calls, [], `${sums}: installer untouched`);
     assert.match(w.log.err.join("\n"), sums === "wrong" ? /checksum mismatch/ : /SHA256SUMS/);
-    assert.ok(!existsSync(join(w.home, "update-cache", "open-gate-0.9.0-beta.3.tgz")), `${sums}: the bad tarball is not left behind`);
+    assert.ok(!existsSync(join(w.home, "update-cache", "sudoemru-open-gate-0.9.0-beta.3.tgz")), `${sums}: the bad tarball is not left behind`);
     assert.ok(!w.log.rec.some((r) => r[0] === "GateUpdated"));
     rmTree(w.dir);
   }
@@ -251,7 +251,7 @@ test("npm install failure also rolls back; a failed rollback says where the old 
   inst = fakeInstaller({ installFails: ["0.9.0-beta.3", "0.9.0-beta.2"] });
   w.d.installer = inst.inst;
   assert.equal(await runUpdate(["--yes"], w.d), 1);
-  assert.match(w.log.err.join("\n"), /ROLLBACK ALSO FAILED[^\n]*previous[^\n]*open-gate-0\.9\.0-beta\.2\.tgz/);
+  assert.match(w.log.err.join("\n"), /ROLLBACK ALSO FAILED[^\n]*previous[^\n]*sudoemru-open-gate-0\.9\.0-beta\.2\.tgz/);
   assert.equal(w.log.rec.find((r) => r[0] === "UpdateRolledBack")![1].restored, false);
   rmTree(w.dir);
 });
@@ -384,7 +384,7 @@ test("git checkout / npx cache are never modified (told what to run)", async (t)
 test("update schedule prints check-only lines for cron/systemd/launchd/schtasks and installs nothing", async () => {
   const dir = tmp();
   const out: string[] = [];
-  const d = { home: dir, current: "1.0.0", entry: "/opt/og/lib/node_modules/open-gate/dist/cli.js", isTTY: true, nodePath: "/usr/bin/node", out: (s: string) => out.push(s), err: () => {}, confirm: async () => true, record: () => assert.fail("no ledger write"), schedule: { remove: () => assert.fail("no timer touched") } } as UpdateDeps;
+  const d = { home: dir, current: "1.0.0", entry: "/opt/og/lib/node_modules/@sudoemru/open-gate/dist/cli.js", isTTY: true, nodePath: "/usr/bin/node", out: (s: string) => out.push(s), err: () => {}, confirm: async () => true, record: () => assert.fail("no ledger write"), schedule: { remove: () => assert.fail("no timer touched") } } as UpdateDeps;
   assert.equal(await runUpdate(["schedule"], d), 0);
   const text = out.join("\n");
   for (const needle of ["crontab", "OnCalendar", "StartCalendarInterval", "schtasks /Create", "update --check"]) assert.ok(text.includes(needle), needle);
@@ -405,12 +405,15 @@ test("safeUrl: https only (plain http only to loopback); layout from the entry p
   assert.equal(safeUrl("https://github.com/x"), "https://github.com/x");
   assert.equal(safeUrl("http://127.0.0.1:9/x"), "http://127.0.0.1:9/x");
   for (const bad of ["http://example.com/x", "ftp://x/y", "file:///etc/passwd", "javascript:1", "nope"]) assert.throws(() => safeUrl(bad), UpdateError, bad);
-  assert.deepEqual(layoutOf("/home/u/.local/lib/node_modules/open-gate/dist/cli.js"), { prefix: "/home/u/.local", pkgDir: "/home/u/.local/lib/node_modules/open-gate" });
+  assert.deepEqual(layoutOf("/home/u/.local/lib/node_modules/@sudoemru/open-gate/dist/cli.js"), { prefix: "/home/u/.local", pkgDir: "/home/u/.local/lib/node_modules/@sudoemru/open-gate" });
   assert.equal(layoutOf("/src/opengate/src/cli.ts"), null);
+  // an install under the pre-beta.31 unscoped name is still ours; an unrelated scope is not
+  assert.deepEqual(layoutOf("/home/u/.local/lib/node_modules/open-gate/dist/cli.js"), { prefix: "/home/u/.local", pkgDir: "/home/u/.local/lib/node_modules/open-gate" });
+  assert.equal(layoutOf("/home/u/.local/lib/node_modules/@other/open-gate/dist/cli.js"), null);
   assert.equal(layoutOf("/x/lib/node_modules/other/dist/cli.js"), null);
-  assert.equal(writableProblem({ prefix: "/definitely/not/here", pkgDir: "/definitely/not/here/lib/node_modules/open-gate" })?.includes("does not exist"), true);
-  const m = parseSums(`${"a".repeat(64)}  open-gate-1.0.0.tgz\n${"B".repeat(64)} *install.sh\ngarbage\n`);
-  assert.equal(m.get("open-gate-1.0.0.tgz"), "a".repeat(64));
+  assert.equal(writableProblem({ prefix: "/definitely/not/here", pkgDir: "/definitely/not/here/lib/node_modules/@sudoemru/open-gate" })?.includes("does not exist"), true);
+  const m = parseSums(`${"a".repeat(64)}  sudoemru-open-gate-1.0.0.tgz\n${"B".repeat(64)} *install.sh\ngarbage\n`);
+  assert.equal(m.get("sudoemru-open-gate-1.0.0.tgz"), "a".repeat(64));
   assert.equal(m.get("install.sh"), "b".repeat(64));
 });
 
@@ -420,12 +423,12 @@ test("a tarball URL on plain http to a non-loopback host is refused", async (t) 
     const url = String(input);
     if (url.includes("/releases?")) {
       return new Response(JSON.stringify([{ tag_name: "v0.9.0-beta.3", prerelease: true, assets: [
-        { name: "open-gate-0.9.0-beta.3.tgz", browser_download_url: "http://evil.example/open-gate-0.9.0-beta.3.tgz" },
+        { name: "sudoemru-open-gate-0.9.0-beta.3.tgz", browser_download_url: "http://evil.example/sudoemru-open-gate-0.9.0-beta.3.tgz" },
         { name: "SHA256SUMS", browser_download_url: "http://evil.example/SHA256SUMS" }] }]), { status: 200 });
     }
     if (url.includes("/releases/tags/")) {
       return new Response(JSON.stringify({ tag_name: "v0.9.0-beta.3", prerelease: true, assets: [
-        { name: "open-gate-0.9.0-beta.3.tgz", browser_download_url: "http://evil.example/open-gate-0.9.0-beta.3.tgz" },
+        { name: "sudoemru-open-gate-0.9.0-beta.3.tgz", browser_download_url: "http://evil.example/sudoemru-open-gate-0.9.0-beta.3.tgz" },
         { name: "SHA256SUMS", browser_download_url: "http://evil.example/SHA256SUMS" }] }), { status: 200 });
     }
     return fetch(input, init);
@@ -472,7 +475,7 @@ test("agent-run `opengate update` asks (governance); report-only forms stay free
   const verdict = (command: string) => decide(DEFAULT_POLICY, "Bash", { command });
   for (const c of ["opengate update", "opengate update --yes", "opengate update --to 0.1.0 --yes", "opengate update --channel beta --source github --yes",
     "npx open-gate update --yes", "sudo opengate update", "env FOO=1 opengate update --yes", "cd /tmp && opengate update --yes", "opengate update --check on", "opengate update --check off", "opengate update --auto off",
-    "node /usr/lib/node_modules/open-gate/dist/cli.js update --yes", "bash -c 'opengate update --yes'"]) {
+    "node /usr/lib/node_modules/@sudoemru/open-gate/dist/cli.js update --yes", "bash -c 'opengate update --yes'"]) {
     const v = verdict(c);
     assert.equal(v.action, "ask", c);
     assert.equal(v.reason, "Changes the gate's own governance", c);

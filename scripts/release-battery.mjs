@@ -133,7 +133,7 @@ function installTarball(tarballPath, prefix, home) {
   // beside prefix\\node_modules on Windows, where node is handed the script itself.
   const shim = WIN ? join(prefix, "opengate.cmd") : join(prefix, "bin", "opengate");
   if (!existsSync(shim)) throw new Error(`installed but no bin at ${shim}`);
-  return WIN ? join(prefix, "node_modules", "open-gate", "dist", "cli.js") : shim;
+  return WIN ? join(prefix, "node_modules", "@sudoemru", "open-gate", "dist", "cli.js") : shim;
 }
 
 function readEvents(dbPath) {

@@ -55,7 +55,7 @@ Exit 1 means at least one check failed; the JSON lists each check with its fix. 
 ```yaml
 - uses: actions/setup-node@v4
   with: { node-version: 22 }
-- run: npm install -g ./open-gate-0.9.0-beta.7.tgz      # from your release artifact
+- run: npm install -g ./sudoemru-open-gate-0.9.0-beta.7.tgz      # from your release artifact
 - run: opengate redact build/diagnostics.txt --check
 - run: opengate policy compile --check
 ```

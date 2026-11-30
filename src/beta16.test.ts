@@ -176,7 +176,7 @@ test("`opengate telegram reconcile --at <past>` edits the message of an expired 
 
 // ── B3: the private-repository hint ─────────────────────────────────────────────────────────
 function updateDeps(env: Record<string, string | undefined>, gh: boolean, home: string) {
-  const entry = join(home, "prefix", "lib", "node_modules", "open-gate", "dist", "cli.js");
+  const entry = join(home, "prefix", "lib", "node_modules", "@sudoemru", "open-gate", "dist", "cli.js");
   mkdirSync(join(entry, ".."), { recursive: true });
   const log = { out: [] as string[], err: [] as string[] };
   const notFound = (async () => new Response("{}", { status: 404 })) as unknown as typeof fetch;

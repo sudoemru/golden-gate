@@ -11,9 +11,9 @@
 class Opengate < Formula
   desc "Tamper-evident action ledger and approval gate for AI coding agents"
   homepage "https://github.com/sudoemru/opengate"
-  url "https://github.com/sudoemru/opengate/releases/download/v0.9.0-beta.30/open-gate-0.9.0-beta.30.tgz"
-  version "0.9.0-beta.30"
-  sha256 "36ea73a598a8be3b4f502a0d54ce9631f2cec5165852e09f81e25fea16568100"
+  url "https://github.com/sudoemru/opengate/releases/download/v0.9.0-beta.31/sudoemru-open-gate-0.9.0-beta.31.tgz"
+  version "0.9.0-beta.31"
+  sha256 "ce57a53e53e34967e5f28b5341ce910a6db892cd058834c78545abad987f61ba"
   license "MIT"
 
   # engines.node is >=22.13: `node` (current) satisfies it, and so does node@22 / node@24 if you prefer to pin.

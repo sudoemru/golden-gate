@@ -10,7 +10,7 @@ const base: Omit<HubServiceInput, "platform"> = {
   userHome: "/home/alice",
   ogHome: "/home/alice/.opengate",
   node: "/usr/bin/node",
-  script: "/usr/lib/node_modules/open-gate/dist/cli.js",
+  script: "/usr/lib/node_modules/@sudoemru/open-gate/dist/cli.js",
   dir: "/srv/opengate hub",
   host: "0.0.0.0",
   port: 4713,
@@ -36,7 +36,7 @@ test("Linux: a systemd user unit with quoted, escaped arguments and lingering", 
   const plan = planHubService({ ...base, platform: "linux", dir: "/srv/100% $HOME \"hub\"" });
   assert.equal(plan.files[0]!.path, "/home/alice/.config/systemd/user/opengate-hub.service");
   const unit = plan.files[0]!.content;
-  assert.match(unit, /^ExecStart="\/usr\/bin\/node" "\/usr\/lib\/node_modules\/open-gate\/dist\/cli\.js" "hub" "serve" "--dir" "\/srv\/100%% \$\$HOME \\"hub\\"" "--host" "0\.0\.0\.0" "--port" "4713"$/m);
+  assert.match(unit, /^ExecStart="\/usr\/bin\/node" "\/usr\/lib\/node_modules\/@sudoemru\/open-gate\/dist\/cli\.js" "hub" "serve" "--dir" "\/srv\/100%% \$\$HOME \\"hub\\"" "--host" "0\.0\.0\.0" "--port" "4713"$/m);
   assert.match(unit, /^Restart=always$/m);
   assert.match(unit, /^WantedBy=default\.target$/m);
   assert.deepEqual(plan.commands.map((c) => [c.argv.join(" "), c.optional === true]), [

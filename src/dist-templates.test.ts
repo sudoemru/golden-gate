@@ -15,7 +15,7 @@ test("homebrew + scoop templates: same version, same tarball url, same sha256", 
   const version = /^\s*version "([^"]+)"/m.exec(formula)?.[1];
   const sha = /^\s*sha256 "([0-9a-f]{64})"/m.exec(formula)?.[1];
   assert.ok(url && version && sha, "formula must carry url, version and a 64-hex sha256");
-  assert.equal(url, `https://github.com/sudoemru/opengate/releases/download/v${version}/open-gate-${version}.tgz`);
+  assert.equal(url, `https://github.com/sudoemru/opengate/releases/download/v${version}/sudoemru-open-gate-${version}.tgz`);
   assert.equal(scoop.version, version);
   assert.equal(scoop.url, url);
   assert.equal(scoop.hash, sha);
