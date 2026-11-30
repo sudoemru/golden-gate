@@ -126,7 +126,7 @@ test("hub backup: manifest signed; verify passes, an unsigned manifest fails unl
 test("CLI: restore --allow-unsigned is the operator's call (refused without a terminal); backup --rehearse reports signature", () => {
   const f = home();
   try {
-    const run = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, "cli.ts"), ...args], { encoding: "utf8", input: "", env: { ...process.env, OPENGATE_HOME: f.h, OPENGATE_TG_TOKEN: "", OPENGATE_TG_CHAT: "" } });
+    const run = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, "cli.ts"), ...args], { encoding: "utf8", input: "", env: { ...process.env, OPENGATE_HOME: f.h, OPENGATE_BACKUP_KEY: "cli-test-passphrase-0123456789", OPENGATE_SYNC_KEY: "", OPENGATE_NO_UPDATE_CHECK: "1", OPENGATE_TG_TOKEN: "", OPENGATE_TG_CHAT: "" } });
     const b = run("backup");
     assert.equal(b.status, 0, b.stderr);
     const re = run("backup", "--rehearse", "latest");

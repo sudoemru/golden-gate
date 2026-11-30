@@ -91,7 +91,9 @@ export function withDeadline(inner: Embedder, ms: number, onSlow?: () => void, n
     if (left <= 0) return Promise.reject(expire());
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => reject(expire()), left);
-      timer.unref?.();
+      // Deliberately NOT unref'd: this timer is what settles the caller's await, so it must keep the loop alive until it fires
+      // or the call settles (it is cleared then). Unref'd, a caller whose inner embedder holds no handle would see the process
+      // exit with the promise pending (node 22: "event loop has already resolved").
       // The embedder's own timeout (a cold model, not a refused connection) counts as "slow" too — it may fire first.
       work.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); if (/timeout/i.test(String((e as Error)?.message ?? e))) expire(); reject(e); });
     });

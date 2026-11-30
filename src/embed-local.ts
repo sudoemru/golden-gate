@@ -160,7 +160,7 @@ export function localEmbedder(cfg: Pick<EmbedConfig, "timeoutMs">, home = openga
       const work = chain.then(() => run(texts));
       chain = work.catch(() => {});
       let timer: NodeJS.Timeout | undefined;
-      const limit = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("local embed: timeout")), cfg.timeoutMs); timer.unref?.(); });
+      const limit = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("local embed: timeout")), cfg.timeoutMs); });
       return Promise.race([work, limit]).finally(() => clearTimeout(timer));
     },
   };
