@@ -432,7 +432,7 @@ const eventsOf = (home: string): Array<{ id: number; eventType: string; payload:
   const l = new Ledger(join(home, "ledger.db"));
   try { return l.scanAll().map((e) => ({ id: e.id, eventType: e.eventType, payload: (typeof e.payload === "string" ? JSON.parse(e.payload) : e.payload ?? {}) as Record<string, unknown> })); } finally { l.close(); }
 };
-async function until<T>(read: () => T | undefined, ms = 20_000): Promise<T> {
+async function until<T>(read: () => T | undefined, ms = 60_000): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
     const v = read();

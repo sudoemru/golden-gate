@@ -274,6 +274,9 @@ test("a prestarted worker that already died is not adopted; the guard starts its
     const broken = join(dir, "broken-worker.mjs");
     writeFileSync(broken, "throw new Error('cannot load');\n");
     const pre = prestart(pathToFileURL(broken));
+    // The worker is unref'd (it must never keep the gate alive); this test awaits its exit, so it holds a ref meanwhile
+    // (node 22 ends the test with "event loop already resolved" when the awaited promise rests on an unref'd handle only).
+    pre.worker.ref();
     await new Promise<void>((resolve) => { pre.worker.once("exit", () => resolve()); });
     assert.equal(pre.dead(), true);
     const guard = new DecideGuard({ deadlineMs: 20_000, prestarted: pre });
