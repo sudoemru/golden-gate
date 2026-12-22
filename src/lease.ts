@@ -51,6 +51,7 @@ const LEVEL_TABLE: ReadonlyArray<readonly [LeaseLevel | "never", readonly string
     "Answers an approval through the serve route",
     "Changes who can log in to this machine, or what ssh runs",
     "Adds a program that runs at login, in every new terminal, or on every commit",
+    "Changes the repository's own governance (CI workflow, code owners, approval or allow list)",
     "Raw write to a device",
     "Formats a filesystem",
   ]],
@@ -129,6 +130,7 @@ const LEVEL_TABLE: ReadonlyArray<readonly [LeaseLevel | "never", readonly string
     "Publishes a release to a remote repository",
     "Deletes a deployed application",
     "Deletes container volumes",
+    "Starts a container with host-level power (engine socket, privileged, host namespace, SYS_ADMIN or the host root)",
     "Deletes a docker object / volume",
     "Removes every scheduled job",
     "A credential in a file about to be published",
@@ -173,6 +175,12 @@ export function leaseLevelOfRule(rule: Rule | null | undefined, policy?: Pick<Po
   if (!rule || rule.rate || (rule.action !== "ask" && rule.action !== "deny") || !isBuiltin(rule, policy)) return null;
   const lv = levelOfReason(rule.reason);
   return lv === "never" ? null : lv;
+}
+
+/** Like `leaseLevelOfRule`, but a "never" row says so (standing approvals warn on it); null = not a shipped ask/deny rule (operator's own, rate, none). */
+export function builtinRuleLevel(rule: Rule | null | undefined, policy?: Pick<Policy, "allowHosts">): LeaseLevel | "never" | null {
+  if (!rule || rule.rate || (rule.action !== "ask" && rule.action !== "deny") || !isBuiltin(rule, policy)) return null;
+  return levelOfReason(rule.reason);
 }
 
 /**

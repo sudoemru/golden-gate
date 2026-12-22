@@ -31,7 +31,7 @@ test("diff --stale: names the stale copy, both texts, what differs — and write
     assert.deepEqual(stale[0]!.fileRule, older);
     assert.ok(stale[0]!.current.length >= 1 && stale[0]!.current.every((c) => c.reason === exfil.reason), "the built-ins with the same tool, action and reason");
     assert.ok(stale[0]!.current.some((c) => JSON.stringify(c) === JSON.stringify(exfil)), "the exact current text is among them");
-    assert.deepEqual(stale[0]!.differs, ["argMatches.command"]);
+    assert.deepEqual(stale[0]!.differs, ["argMatches.command", "argMatches.secret_egress"]);
     assert.equal(r.stale.filter((s) => s.kind === "current").length, DEFAULT_POLICY.rules.length - 1);
     assert.equal(readFileSync(f.path, "utf8"), f.text, "read-only");
     assert.deepEqual(readdirSync(f.dir), ["policy.json"]);

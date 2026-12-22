@@ -2,6 +2,7 @@ import { hermesConfigPathFor, hermesEnabledAt } from "./hermes-config.ts";
 import { haltLine, type ActiveHalt } from "./halt.ts";
 import { redact } from "./redact.ts";
 import { approvalPendingMs, parseApprovalTtl } from "./approval-ttl.ts";
+import { blanketDoctorLine, doctorLine as standingDoctorLine, trustDoctorLine } from "./standing.ts";
 import { diagnoseToken, tokenHint } from "./token-diagnostic.ts";
 /**
  * Is it actually working?
@@ -26,7 +27,9 @@ import { diagnoseToken, tokenHint } from "./token-diagnostic.ts";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { execFileSync, execSync } from "node:child_process";
 import { dirname, join } from "node:path";
+import { compareVersions, isVersion } from "./update-check.ts";
 import { LEGACY_PACKAGE_NAME, PACKAGE_NAME } from "./pkg-name.ts";
+import { resumeSetting, resumeSettingLine } from "./sealed-resume.ts";
 import { HARNESSES, HERMES_TOOLS, detectHarnesses, mcpProxyStatus, ACP_EDITORS, acpProxyStatus, RECORDED_EVENTS, CLAUDE_ONLY_EVENTS, wireHermes, type Harness, type AcpEditor } from "./adapters.ts";
 import { Ledger, TOOL_RESULT_SQL } from "./ledger.ts";
 import { gateReport } from "./gate-report.ts";
@@ -74,12 +77,22 @@ export type DoctorInput = {
   approvalChannels?: ReadonlyArray<{ id: string; live: boolean; healthy: boolean; detail: string; fix?: string }>;
   /** A halt in force (halt.ts): reported as a failing check — the agents are stopped. */
   halt?: ActiveHalt | null;
+  /** Incident mode's status line (mode.ts) when it is on: a failing check — wide approvals are suspended until a person ends it. */
+  incident?: string | null;
+  /** The loop guard's line (loop-guard.ts `loopDoctorLine`): its thresholds and what it recorded in 7 days. Shadow: never a failing check. */
+  loopGuard?: string | null;
   /** Home directory used for harness detection. */
   home?: string;
   /** The home policy file to read for problems the gate would silently swallow (S-020). Absent: not checked. */
   policyFile?: string;
   /** The command tails `init` wires: hook, session-hint, closeout, gate. */
   expectedTails: readonly string[];
+  /**
+   * The running CLI script (`<package>/dist/cli.js`, process.argv[1]). Present: a registered hook / MCP / plugin path that
+   * resolves to ANOTHER install is named. Absent (tests): only the unmistakable case is reported — a path inside the
+   * unscoped legacy package directory.
+   */
+  entry?: string;
   /** Test seam for Windows-only checks; defaults to process.platform. */
   os?: NodeJS.Platform;
   ledgerPath: string;
@@ -179,7 +192,7 @@ const defaultRunner: Runner = (argv) => {
  */
 /** Exec-form handlers ({command, args}) are joined with this, so a path's own spaces survive. */
 const SEP = "\u001f";
-const cmdOf = (x: { command?: string; args?: string[] }): string => (x.args?.length ? [x.command ?? "", ...x.args].join(SEP) : x.command ?? "");
+export const hookCommandOf = (x: { command?: string; args?: string[] }): string => (x.args?.length ? [x.command ?? "", ...x.args].join(SEP) : x.command ?? "");
 
 function partsOf(command: string, expectedTails: readonly string[]): { exe: string; script: string | null; tail: string; argv: string[] } {
   const tokens = command.includes(SEP) ? command.split(SEP) : command.trim().split(/\s+/);
@@ -200,8 +213,8 @@ function hookCommands(config: unknown): string[] {
       // Claude Code and Codex nest handlers under `hooks`; Cursor's entries
       // ARE the handlers. Reading only the nested shape reported a freshly
       // wired Cursor as "missing: gate" (measured 19.09).
-      if (typeof e.command === "string") out.push(cmdOf(e));
-      for (const h of e.hooks ?? []) if (typeof h.command === "string") out.push(cmdOf(h));
+      if (typeof e.command === "string") out.push(hookCommandOf(e));
+      for (const h of e.hooks ?? []) if (typeof h.command === "string") out.push(hookCommandOf(h));
     }
   }
   return out;
@@ -216,7 +229,7 @@ const CLI_SCRIPT = /[\\/]dist[\\/]cli\.js$/;
  * something else is not ours; an unreadable one (a deleted dev checkout, the
  * very case that hid #358) is assumed ours — the subcommand has to match too.
  */
-function isOurHook(command: string, tails: readonly string[]): boolean {
+export function isOurHook(command: string, tails: readonly string[]): boolean {
   if (OURS.test(command)) return true;
   const p = partsOf(command, tails);
   if (!tails.includes(p.tail)) return false;
@@ -253,8 +266,8 @@ export function duplicateHookSets(
   for (const [event, entries] of Object.entries(hooks)) {
     for (const e of entries ?? []) {
       const handlers: string[] = [];
-      if (typeof e.command === "string") handlers.push(cmdOf(e));
-      for (const x of e.hooks ?? []) if (typeof x.command === "string") handlers.push(cmdOf(x));
+      if (typeof e.command === "string") handlers.push(hookCommandOf(e));
+      for (const x of e.hooks ?? []) if (typeof x.command === "string") handlers.push(hookCommandOf(x));
       for (const c of handlers) {
         if (!isOurHook(c, expectedTails)) continue;
         const p = partsOf(c, expectedTails);
@@ -297,6 +310,121 @@ export function duplicateHooksLine(harnesses: readonly Harness[], tails: readonl
     } catch { /* unreadable config: not this hint's business */ }
   }
   return bad.length ? `Note: duplicate Opengate hook sets (${bad.join("; ")}) — every event runs both. \`opengate doctor\` lists the exact entries to remove.` : null;
+}
+
+// ── registered paths that are not this install ──────────────────────────────
+
+/** `…/node_modules/open-gate/…` — the unscoped name used up to 0.9.0-beta.30 — and not `…/@sudoemru/open-gate/…`. */
+function inLegacyDir(path: string): boolean {
+  const parts = path.split(/[\\/]+/);
+  return parts.some((seg, i) => seg === LEGACY_PACKAGE_NAME && parts[i - 1] === "node_modules" && i < parts.length - 1);
+}
+const realOr = (f: string): string => { try { return realpathSync(f); } catch { return f; } };
+/** The package directory a registered path runs from: the real path of `<pkg>/dist/cli.js`, or of a bin symlink that points at one. */
+function packageRootOf(path: string): string | null {
+  const real = realOr(path);
+  return CLI_SCRIPT.test(real) ? dirname(dirname(real)) : CLI_SCRIPT.test(path) ? dirname(dirname(path)) : null;
+}
+
+export type RegisteredPath = { where: string; path: string };
+export type StrayPath = RegisteredPath & { why: "legacy" | "other-install"; /** `version` of the other install's package.json, when readable. */ version?: string };
+
+/** The `version` in `<package root>/package.json`, or null (missing, unreadable, not a version). */
+function versionAt(root: string | null): string | null {
+  if (!root) return null;
+  try { const v = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version?: unknown }).version; return isVersion(v) ? v : null; } catch { return null; }
+}
+
+/** Pure but for realpath: which registered paths run from the legacy `open-gate` directory, or (when `entry` is known) from another install. */
+export function strayPaths(registered: readonly RegisteredPath[], entry?: string): StrayPath[] {
+  const mine = entry ? packageRootOf(entry) : null;
+  const out: StrayPath[] = [];
+  const seen = new Set<string>();
+  for (const r of registered) {
+    const legacy = inLegacyDir(r.path) || inLegacyDir(realOr(r.path));
+    const root = packageRootOf(r.path);
+    const other = !legacy && mine !== null && root !== null && realOr(root) !== realOr(mine);
+    if (!legacy && !other) continue;
+    const k = `${r.where}\u0000${r.path}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const version = legacy ? null : versionAt(root);
+    out.push({ ...r, why: legacy ? "legacy" : "other-install", ...(version ? { version } : {}) });
+  }
+  return out;
+}
+
+/** Every path our wiring registered: hook commands of each JSON-config harness, the Hermes / OpenClaw plugin's bin, the MCP server. */
+function registeredPaths(input: DoctorInput): RegisteredPath[] {
+  const out: RegisteredPath[] = [];
+  const pathTokens = (command: string): string[] => (command.includes(SEP) ? command.split(SEP) : command.trim().split(/\s+/)).map((t) => t.replace(/^["']|["']$/g, "")).filter((t) => /[\\/]/.test(t) && !t.startsWith("-"));
+  for (const h of input.harnesses ?? detectHarnesses(input.home)) {
+    try {
+      const path = h.configPath(input.home);
+      if (!existsSync(path)) continue;
+      const text = readFileSync(path, "utf8");
+      if (h.name === "hermes" || h.name === "openclaw") {
+        // In-process plugins: the generated module carries the bin it shells out to (`_BIN = "…"` in Python, `const BIN = "…";` in JS).
+        const bin = /^_BIN = (".*")$/m.exec(text)?.[1] ?? /^const BIN = (".*");$/m.exec(text)?.[1];
+        if (bin) for (const t of pathTokens(JSON.parse(bin) as string)) out.push({ where: `${h.name} plugin`, path: t });
+        continue;
+      }
+      for (const c of hookCommands(JSON.parse(text))) {
+        if (!isOurHook(c, withPermission(h.wiredTails ?? input.expectedTails))) continue;
+        for (const t of pathTokens(c)) out.push({ where: `${h.name} hooks`, path: t });
+      }
+    } catch { /* an unreadable config is reported by its own check */ }
+  }
+  try {
+    const j = JSON.parse(readFileSync(input.mcpConfigPath, "utf8")) as { mcpServers?: Record<string, { command?: string; args?: string[] }> };
+    const e = j.mcpServers?.opengate;
+    if (e?.command) for (const t of pathTokens(hookCommandOf(e))) out.push({ where: "MCP server", path: t });
+  } catch { /* no MCP config: checkMcp says so */ }
+  return out;
+}
+
+/**
+ * The package was renamed (`open-gate` → `@sudoemru/open-gate`, beta.31) and `npm i -g` of the new name leaves the old
+ * directory in place: hooks, the MCP server or the Hermes plugin registered before the rename keep running the OLD build
+ * — old rules, old defaults — while `opengate --version` shows the new one. A path inside the legacy directory fails;
+ * a path into any other install than the running one is named (not a failure: a dev checkout is a legitimate choice).
+ */
+function checkRegisteredPaths(input: DoctorInput, checks: Check[]): void {
+  let stray: StrayPath[];
+  try { stray = strayPaths(registeredPaths(input), input.entry); } catch { return; }
+  const legacy = stray.filter((s) => s.why === "legacy"), other = stray.filter((s) => s.why === "other-install");
+  const list = (xs: StrayPath[]): string => {
+    const by = new Map<string, Set<string>>();
+    for (const x of xs) { if (!by.has(x.where)) by.set(x.where, new Set()); by.get(x.where)!.add(x.path); }
+    return [...by].map(([where, paths]) => `${where}: ${[...paths].slice(0, 3).join(", ")}${paths.size > 3 ? ` (+${paths.size - 3} more)` : ""}`).join("; ");
+  };
+  if (legacy.length) {
+    checks.push({
+      name: "registered paths", ok: false,
+      detail: `registered paths run the LEGACY package directory (\`${LEGACY_PACKAGE_NAME}\`, renamed to \`${PACKAGE_NAME}\`): ${list(legacy)} — these keep running the old build (old rules, old defaults) whatever \`opengate --version\` says`,
+      fix: `opengate init   (re-registers hooks, MCP and plugins to this install; restart open sessions), then: npm rm -g ${LEGACY_PACKAGE_NAME}`,
+    });
+  }
+  // Another install that is an OLDER build than the one answering: the same failure as the legacy directory under another
+  // name — every decision it makes and every event it records uses old rules and old defaults. A same-version or newer
+  // install (a dev checkout) stays a note.
+  const mineVersion = input.version?.current ?? (input.entry ? versionAt(packageRootOf(input.entry)) : null);
+  const older = mineVersion && isVersion(mineVersion) ? other.filter((s) => s.version !== undefined && compareVersions(s.version, mineVersion) < 0) : [];
+  const rest = other.filter((s) => !older.includes(s));
+  if (older.length) {
+    checks.push({
+      name: "registered paths (older build)", ok: false,
+      detail: `registered paths run an OLDER build (${[...new Set(older.map((s) => s.version))].join(", ")}) than the one answering now (${mineVersion}): ${list(older)} — the gate and the recorder judge and write with that build's rules and defaults`,
+      fix: "opengate init   (re-registers hooks, MCP and plugins to this install; restart open sessions)",
+    });
+  }
+  if (rest.length) {
+    checks.push({
+      name: "registered paths (other install)", ok: true,
+      detail: `registered paths run another install than the one answering now${input.entry ? ` (${dirname(dirname(realOr(input.entry)))})` : ""}: ${list(rest)} — fine if deliberate (a dev checkout); otherwise the gate judges with that build's rules`,
+      fix: "opengate init   (re-registers them to this install)",
+    });
+  }
 }
 
 export { hermesEnabled } from "./hermes-config.ts";
@@ -446,7 +574,7 @@ function checkHarness(h: Harness, input: DoctorInput, run: Runner, checks: Check
   if (h.name === "claude-code") {
     const byEvent = (config as { hooks?: Record<string, Array<{ hooks?: Array<{ command?: string }> }>> })?.hooks ?? {};
     const recorded = (event: string): boolean =>
-      (byEvent[event] ?? []).some((e) => (e.hooks ?? []).some((x) => OURS.test(cmdOf(x)) && partsOf(cmdOf(x), expected).tail === "hook"));
+      (byEvent[event] ?? []).some((e) => (e.hooks ?? []).some((x) => OURS.test(hookCommandOf(x)) && partsOf(hookCommandOf(x), expected).tail === "hook"));
     const want = [...RECORDED_EVENTS, ...CLAUDE_ONLY_EVENTS];
     const absent = want.filter((e) => !recorded(e));
     checks.push({
@@ -456,7 +584,7 @@ function checkHarness(h: Harness, input: DoctorInput, run: Runner, checks: Check
       ...(absent.length ? { fix: `opengate init --harness ${h.name}   (wires the events added since)` } : {}),
     });
     // Away mode answers through this hook; without it `opengate away on` does nothing.
-    const away = (byEvent.PermissionRequest ?? []).some((e) => (e.hooks ?? []).some((x) => OURS.test(cmdOf(x)) && /[\s\u001f]permission$/.test(cmdOf(x))));
+    const away = (byEvent.PermissionRequest ?? []).some((e) => (e.hooks ?? []).some((x) => OURS.test(hookCommandOf(x)) && /[\s\u001f]permission$/.test(hookCommandOf(x))));
     checks.push({
       name: `${tag} away approvals wired`,
       ok: away,
@@ -1250,11 +1378,11 @@ function checkPolicy(input: DoctorInput, checks: Check[]): void {
     const live = activeLeases(leases, nowMs, undefined);
     const dead = leases.filter((l) => leaseState(l, nowMs).state !== "active").length;
     if (live.length || dead) {
+      // An expired lease is inert: the gate ignores it. It is housekeeping, said on the line, not a problem (plan v3 E23).
       checks.push({
         name: "lease",
-        ok: dead === 0,
-        detail: [...live.map((l) => `ACTIVE ${describeLease(l, nowMs)}`), ...(dead ? [`${dead} expired (inert)`] : [])].join("; "),
-        ...(dead ? { fix: "opengate policy prune --expired   (dry run; add --apply to write it, with a backup)" } : {}),
+        ok: true,
+        detail: [...live.map((l) => `ACTIVE ${describeLease(l, nowMs)}`), ...(dead ? [`${dead} expired (inert) — tidy: opengate policy prune --expired`] : [])].join("; "),
       });
     }
   }
@@ -1266,9 +1394,13 @@ function checkPolicy(input: DoctorInput, checks: Check[]): void {
       ...(legacy ? [`${legacy} allow rule(s) carry the expiry inside "rules" — an older opengate (or a sync peer on one) ignores it and treats the allow as permanent`] : []),
       ...(far ? [`${far} live allow(s) expire more than 30 days out (the CLI caps a timed allow at 30 days)`] : []),
     ];
-    const bad = gone + t.ignored + legacy + far > 0;
+    // What fails: an expiry the gate cannot read (a typo: the allow the operator meant is not in force), an expiry on a
+    // tightening rule, an expiry older readers treat as permanent, an allow beyond the cap. A rule that simply ran out is
+    // inert — the gate ignores it — so by itself it is a tidy-up note on a passing line, not a problem (plan v3 E23).
+    const bad = t.invalid + t.ignored + legacy + far > 0;
+    if (!bad && t.expired) parts.push("tidy: opengate policy prune --expired");
     const fixes = [
-      ...(gone ? ["opengate policy prune --expired   (dry run; add --apply to write it, with a backup)"] : []),
+      ...(bad && gone ? ["opengate policy prune --expired   (dry run; add --apply to write it, with a backup)"] : []),
       ...(legacy ? ['move them to the top-level "timedAllows" key in ~/.opengate/policy.json (opengate policy allow writes it there)'] : []),
       ...(t.ignored ? ["remove the expires field from the tightening rule(s) in ~/.opengate/policy.json"] : []),
       ...(far ? ["shorten or remove the long-lived timed allow(s) — a permanent allow is a policy edit, not a timed one"] : []),
@@ -1471,13 +1603,16 @@ export function checkJudge(input: DoctorInput, checks: Check[]): void {
   if (jc) {
     const env = input.env ?? process.env;
     const keyEnv = jc.keyEnv ?? (jc.provider === "jev" ? "OPENROUTER_API_KEY" : undefined);
-    if (keyEnv) {
-      const set = secretRef(keyEnv, { ...(input.vault ?? {}), env }) !== undefined;
-      checks.push({ name: "judge key", ok: set, detail: set ? `${keyEnv} is set` : `${keyEnv} is missing` });
-    }
+    let keyMissing = false;
     let reachable = false;
     try { reachable = input.judge?.available() === true; } catch { /* reported below */ }
-    checks.push({ name: "judge provider reachable", ok: reachable, detail: reachable ? `${input.judge!.name} available` : `${jc.provider} unavailable` });
+    if (keyEnv) {
+      const set = secretRef(keyEnv, { ...(input.vault ?? {}), env }) !== undefined;
+      keyMissing = !set;
+      // One cause, one failing line: a provider that cannot be reached BECAUSE its key is missing is said here, not twice.
+      checks.push({ name: "judge key", ok: set, detail: set ? `${keyEnv} is set` : `${keyEnv} is missing${reachable ? "" : ` — so ${jc.provider} is unavailable and the judge is idle`}` });
+    }
+    if (!keyMissing || reachable) checks.push({ name: "judge provider reachable", ok: reachable, detail: reachable ? `${input.judge!.name} available` : `${jc.provider} unavailable` });
     if (input.judge?.local === false || jc.provider === "jev") {
       checks.push({ name: "judge data boundary", ok: true, detail: "command text leaves this machine, redacted" });
     }
@@ -1555,14 +1690,30 @@ export function checkFactGrade(input: DoctorInput, checks: Check[]): void {
   if (input.projectPolicy?.factGrade) {
     checks.push({ name: "project policy factGrade", ok: false, detail: "project policy declares factGrade — ignored; only the home policy may configure it (ADR-005)" });
   }
-  if (input.policy.approvals?.ttl) {
-    checks.push({ name: "approval validity", ok: true, detail: `an approved call stays usable for ${input.policy.approvals.ttl} (policy approvals.ttl; default 2m, max 30m) — still bound to the exact call, spent once` });
-  }
-  if (input.policy.approvals?.pending) {
-    checks.push({ name: "approval request window", ok: true, detail: `a Hermes request stays answerable for ${input.policy.approvals.pending} (policy approvals.pending; default 10m, max 60m) — separate from approvals.ttl, which starts once it is approved` });
+  // Two clocks, always stated (they were confused in the field): the REQUEST window runs from the ask, the USE window from the approval.
+  {
+    const pend = input.policy.approvals?.pending, ttl = input.policy.approvals?.ttl;
+    checks.push({ name: "approval request window", ok: true, detail: `a deferred (Hermes / parked) request stays answerable for ${pend ?? "30m"} (${pend ? "policy approvals.pending" : "the default"}; default 30m, max 60m), counted from the moment the agent asks. Unanswered by then it expires and the phone message offers "Yeniden iste" (re-ask the identical call). Separate from approvals.ttl, which starts once it is approved` });
+    checks.push({ name: "approval validity", ok: true, detail: `an approved call stays usable for ${ttl ?? "2m"} (${ttl ? "policy approvals.ttl" : "the default"}; default 2m, max 30m), counted from the moment you approve — still bound to the exact call, spent once` });
   }
   if (input.policy.approvals?.handoff === true) {
     checks.push({ name: "approval hand-off", ok: true, detail: "ON (policy approvals.handoff): an approval you gave to another session of the same agent for the IDENTICAL call (tool, exact input, cwd) can be spent once in this one, inside the use window; each spend is an ApprovalConsumed receipt with a `handoff` field" });
+  }
+  // Sealed resume (sealed-resume.ts): on for Hermes by default — say what is stored, and whether the phone can run an approved call.
+  try {
+    const ogHome = dirname(input.ledgerPath);
+    const setting = resumeSetting(ogHome);
+    checks.push({ name: "sealed resume", ok: true, detail: `${resumeSettingLine(ogHome)}${setting === "off" ? "" : ` — the exact call of an ask is kept encrypted (AES-256-GCM, 0600, at most 2 h) under resume/, never in the ledger or a chat; an approval stays single-use and bound to that call. Phone button "Onayla ve çalıştır" (shell commands only): ${input.policy.approvals?.phoneRun === false ? "OFF (policy approvals.phoneRun: false)" : "on while the Telegram chat loop runs (approvals.phoneRun: false removes it)"}`}` });
+  } catch { /* no home to look at: no line */ }
+  // Standing approvals (standing.ts): how many grants are live right now, or that the feature is off.
+  {
+    let l: Ledger | null = null;
+    try { l = existsSync(input.ledgerPath) ? new Ledger(input.ledgerPath) : null; } catch { l = null; /* an unreadable ledger is reported by its own checks */ }
+    try {
+      const d = standingDoctorLine(l, input.policy); checks.push({ name: "standing approvals", ok: d.ok, detail: d.detail });
+      const b = blanketDoctorLine(l, input.policy); if (b) checks.push({ name: "blanket approval", ok: b.ok, detail: b.detail, fix: b.fix });
+      const t = trustDoctorLine(l, input.policy); if (t) checks.push({ name: "trust-all (her şeye onay)", ok: t.ok, detail: t.detail, fix: t.fix });
+    } catch { /* no grant list: no line */ } finally { l?.close(); }
   }
   // Two clocks, easily confused: `pending` runs from the moment the agent asks, `ttl` from the moment the operator approves.
   // A ttl longer than the pending window looks like "requests live 30 minutes" but they still expire after `pending` unanswered.
@@ -1570,7 +1721,7 @@ export function checkFactGrade(input: DoctorInput, checks: Check[]): void {
   if (ttlMs !== null) {
     const pendingMs = approvalPendingMs(input.policy);
     if (pendingMs < ttlMs) {
-      const shown = input.policy.approvals?.pending ?? "10m (the default)";
+      const shown = input.policy.approvals?.pending ?? "30m (the default)";
       checks.push({
         name: "approval pending shorter than ttl",
         ok: false,
@@ -1651,6 +1802,8 @@ export function doctor(input: DoctorInput): Check[] {
     });
   }
   if (input.halt) checks.push({ name: "halt", ok: false, detail: haltLine(input.halt)!, fix: "opengate resume   (in your own terminal; agents cannot)" });
+  if (input.incident) checks.push({ name: "operating mode", ok: false, detail: input.incident, fix: "opengate mode normal   (in your own terminal; agents and the phone cannot)" });
+  if (input.loopGuard) checks.push({ name: "loop guard", ok: true, detail: input.loopGuard });
   checkLedger(input, run, checks);
   checkBackup(input, checks);
   checkAnchorAge(input, checks);
@@ -1658,6 +1811,7 @@ export function doctor(input: DoctorInput): Check[] {
   checkProcesses(input, checks);
   checkTelegramEnv(input, checks);
   checkMcp(input, checks);
+  checkRegisteredPaths(input, checks);
   checkMcpProxy(input, checks);
   checkAcpProxy(input, checks);
   checkPolicy(input, checks);
@@ -1716,14 +1870,35 @@ export function fixPlan(checks: Check[]): string[][] {
   return plan;
 }
 
-export function renderDoctor(checks: Check[]): string {
+/**
+ * Failing checks that share one fix are one thing to do, so they render as one `!!` line (the first) followed by a `..`
+ * line per further check — name and detail intact, nothing dropped — and the fix once. A check with no fix, or a fix of
+ * its own, always keeps its own `!!`. `all` (doctor --all) turns the grouping off. The summary counts every failing
+ * check either way, and `--json` is never grouped.
+ */
+export function renderDoctor(checks: Check[], opts: { all?: boolean } = {}): string {
   const out: string[] = [];
   const failed = checks.filter((c) => !c.ok);
+  const line = (mark: string, c: Check): string => (c.name === "search index"
+    ? `  ${mark} search index: ${c.detail}`
+    : `  ${mark} ${c.name.padEnd(30)} ${c.detail}`);
+  const followers = new Map<Check, Check[]>();
+  const folded = new Set<Check>();
+  if (!opts.all) {
+    const lead = new Map<string, Check>();
+    for (const c of failed) {
+      if (!c.fix) continue;
+      const first = lead.get(c.fix);
+      if (!first) { lead.set(c.fix, c); continue; }
+      followers.set(first, [...(followers.get(first) ?? []), c]);
+      folded.add(c);
+    }
+  }
   for (const c of checks) {
-    out.push(c.name === "search index"
-      ? `  ${c.ok ? "ok " : "!! "} search index: ${c.detail}`
-      : `  ${c.ok ? "ok " : "!! "} ${c.name.padEnd(30)} ${c.detail}`);
-    if (!c.ok && c.fix) out.push(`      fix: ${c.fix}`);
+    if (folded.has(c)) continue;
+    out.push(line(c.ok ? "ok " : "!! ", c));
+    for (const f of followers.get(c) ?? []) out.push(line(".. ", f));
+    if (!c.ok && c.fix) out.push(`      fix: ${c.fix}${followers.has(c) ? `   (one fix for the ${followers.get(c)!.length + 1} lines above)` : ""}`);
   }
   out.push("");
   out.push(failed.length

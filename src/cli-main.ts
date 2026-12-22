@@ -20,12 +20,13 @@ import { decideDue, parseDue, type DueDecision } from "./distill-due.ts";
 import { fileURLToPath } from "node:url";
 import { redact, redactValue, findings, critical } from "./redact.ts";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, copyFileSync, rmSync } from "node:fs";
-import { homedir, hostname } from "node:os";
+import { homedir, hostname, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { PACKAGE_NAME } from "./pkg-name.ts";
 import { compareResults, exitCodeOf, renderComparison, stampDigest } from "./measure-compare.ts";
 import { Ledger, defaultDbPath, opengateHome, type EventInput, type LedgerEvent } from "./ledger.ts";
 import { SEMCONV, countSpans, ledgerToOtlp, postOtlp } from "./otel-export.ts";
+import { ANCHOR_BRANCH, isPlainBranch, normalizeRemote as normalizeAnchorRemote, publicRemote as publicAnchorRemote, pushAnchorToGit, readGitAnchorConfig, verifyConfiguredGitAnchor, writeGitAnchorConfig, type PushResult } from "./anchor-git.ts";
 import { anchorFreshness, anchorMaxAgeDays, readSigningPublicKey, checkAnchor, homeAnchorFile, parseDuration as parseAnchorDuration, latestHomeAnchor, makeAnchor, parseAnchor, readGitTagAnchor, writeAnchorFile, writeGitTagAnchor, type Anchor } from "./anchor.ts";
 import { observePolicy, policyDiff, policyTimeline, renderPolicyLog } from "./policy-timeline.ts";
 import { parseClaudeHook, parseCopilotHook, parseAntigravityHook, summarize } from "./hook.ts";
@@ -49,6 +50,8 @@ import { runGate, summarize as gateSummary } from "./gate.ts";
 import { DecideGuard, clampDeadline } from "./decide-guard.ts";
 import { buildOutput, buildCodexOutput, buildCursorOutput, buildHermesOutput, buildGeminiOutput, buildCopilotOutput, buildOpenclawOutput, buildAntigravityOutput, parseCursor, parseCopilot, parseAntigravity, parsePreToolUse, parseAliased } from "./gate-io.ts";
 import { telegramApprover, telegramEnv } from "./approver-telegram.ts";
+import { blanketSpanMs, createBlanket, endTrustAll, grantLine, grantViews, INCIDENT_WHY, requestAgent, revokeGrants, trustAllActive, trustStatusLine } from "./standing.ts";
+import { blanketExclude, parseStandingSpan, standingEnabled, standingMaxMs, standingSpanText } from "./approval-ttl.ts";
 import { smtpApprover, smtpEnv } from "./approver-smtp.ts";
 import { panelApprover, pendingApprovals, answerById, markPresence, type PendingPanelApproval } from "./approver-panel.ts";
 import { chainApprover, lazyApprover, matchApproverScope, scopedApprover } from "./approver.ts";
@@ -61,9 +64,11 @@ import { KINDS, NoteStore, closeoutDecision, closeoutHeadless, isKind, decisionC
 import { NOTE_STATUSES, isNoteStatus, renderNoteProposal, type NoteStatus } from "./note-groups.ts";
 import { actorFromEnv, agentRefusal, hasAgentEnv } from "./actor.ts";
 import { activeHalt, clearHalt, haltLine, readHalt, setHalt } from "./halt.ts";
+import { currentMode, modeLine } from "./mode.ts";
+import { loopConfig, loopDoctorLine, loopSummary } from "./loop-guard.ts";
 import { FRAMEWORKS as COMPLIANCE_FRAMEWORKS, buildPack, parseBound, verifyPack, writePack, type Framework as ComplianceFramework } from "./compliance.ts";
 import { exitCodeFor, renderRules, renderText, scanRepo, toSarif, type Level as ScanLevel } from "./scan.ts";
-import { TaskStore, renderTasks } from "./tasks.ts";
+import { TaskStore, renderTasks, todoCountLine } from "./tasks.ts";
 import { GoalStore, renderGoals, renderGoalDetails } from "./goals.ts";
 import { HandoffError, ackHandoff, dispatchHandoff, handoffLine, listHandoffs, type Sender } from "./handoff.ts";
 import { PROFILES, isProfile, liteManifest, manifestHash } from "./profile.ts";
@@ -75,6 +80,7 @@ import { friction, renderFriction } from "./friction.ts";
 import { fixTelegramEnvText, describeTelegramFinding, scanTelegramEnvText, telegramEnvFiles, telegramServiceInstructions } from "./telegram-env.ts";
 import { hermesConfigPathFor, hermesEnabledAt } from "./hermes-config.ts";
 import { doctor, fixPlan, renderDoctor, type Check } from "./doctor.ts";
+import { applyUninstall, renderUninstallPlan, renderUninstallResults, uninstallPlan } from "./uninstall.ts";
 import { PROMOTE_AT, RuleStore } from "./rules.ts";
 import { DEFAULT_PORT, serve as servePanel } from "./panel.ts";
 import { DEFAULT_PORT as SERVE_DEFAULT_PORT, serve as serveHttp, TunnelBinaryMissingError } from "./serve.ts";
@@ -123,9 +129,13 @@ import { gradeAtWrite, runFactGrade, sanitizeFactGrade, type GradeRow } from "./
 import { runFactConflicts } from "./fact-conflict.ts";
 import { addressedOutput, runOutputScreen } from "./output-screen.ts";
 import { explainEvent } from "./why-event.ts";
+import { receiptChain, renderChain } from "./why-chain.ts";
 import { promptHint, replayHints, promptFacts } from "./prompt-hint.ts";
 import { hintUsage, renderHintUsage } from "./hint-usage.ts";
-import { gateInProcess, latencyRows, renderLatency, scanTranscripts } from "./hook-latency.ts";
+import { hintVerdict, renderHintVerdict } from "./hint-verdict.ts";
+import { gateInProcess, latencyRows, latencyStamp, renderLatency, scanTranscripts } from "./hook-latency.ts";
+import { gateBreakdown, renderBreakdown } from "./gate-breakdown.ts";
+import { phasesOf } from "./phase-clock.ts";
 import { compareSeries, renderSeriesVerdicts } from "./tail-stats.ts";
 import { listBackups, makeBackup, rehearse } from "./backup.ts";
 import type { SignatureOptions } from "./backup-sign.ts";
@@ -134,10 +144,12 @@ import { census as processCensus, reap } from "./process-census.ts";
 import { judgeTriage, parseBacklog, renderTriage, triage, RECENT_DAYS as TRIAGE_DAYS, TRIAGE_JUDGE_TOP, type JudgedTriage } from "./triage.ts";
 import { cachedEvidence, classify, evidenceFromLedger, isMachinePrompt, replayRoutes, routeHint, routeUsage, routingConfig, ROUTE_LANES, suggestLane, type RouteLane } from "./route.ts";
 import { directionDigest, type Direction } from "./direction.ts";
+import { briefHint, type BriefHint } from "./brief.ts";
 import { syncHintLines } from "./sync-resume.ts";
 import { NORECORD_FILE, contentless, norecordPath, recordingOff } from "./norecord.ts";
 import { readSecret } from "./tty.ts";
 import { inboxLive } from "./telegram-inbox.ts";
+import { approvalSecret } from "./approval-sign.ts";
 import { botApi, runChat } from "./telegram-chat.ts";
 import { ExecError, fillToStdin, loginInfo, secretExec } from "./secret-exec.ts";
 import { RequestError, cancelRequest, dropMeta, statusFor, waitFor } from "./secret-request.ts";
@@ -1935,7 +1947,7 @@ function cmdPolicy(): void {
   console.log(`Project       ${project ? `${join(process.cwd(), ".opengate", "policy.json")} (${project.rules.length} rule(s), may only tighten)${project.cedar ? ` [cedar: ${project.cedar}]` : ""}` : "none"}`);
   console.log("");
   console.log(`default: ${home.default}`);
-  if (home.approvals?.pending) console.log(`approvals.pending: ${home.approvals.pending} (a deferred request stays answerable that long; default 10m)`);
+  if (home.approvals?.pending) console.log(`approvals.pending: ${home.approvals.pending} (a deferred request stays answerable that long; default 30m)`);
   if (home.approvals?.ttl) console.log(`approvals.ttl: ${home.approvals.ttl} (an approved call stays usable that long; default 2m)`);
   for (const r of home.rules) {
     const args = [
@@ -2026,7 +2038,7 @@ function cmdApproveWeb(): void | Promise<void> {
   const tg = telegramEnv();
   return startApprovalWeb({
     host, port,
-    afterDecision: async (ledger) => { if (tg.token && tg.chat) await reconcileMessages(ledger, botApi(tg.token, tg.apiBase)); },
+    afterDecision: async (ledger) => { if (tg.token && tg.chat) await reconcileMessages(ledger, botApi(tg.token, tg.apiBase), Date.now(), reaskOpts()); },
     afterStore: (req) => closeMessages(tg, req, `✅ ${req.label} — stored. This link is spent.`),
   }).then(({ port: p }) => {
     console.log(`Approval page on http://${host}:${p}/a/<one-time token> — nothing else is served. Ctrl-C stops it.${publicApprovalUrl() ? "" : "\nSet where phones reach it: opengate approve-web url <https://…>"}`);
@@ -2076,11 +2088,88 @@ async function cmdTelegramCheck(): Promise<void> {
 
 function cmdApproveDeny(decision: "approve" | "deny"): void {
   if (refusedForAgent(`\`opengate ${decision}\``)) return;
-  const id = argv[1];
-  if (!id) { console.error(`Usage: opengate ${decision} <id>   (ids: opengate approvals)`); process.exitCode = 2; return; }
+  if (has("all")) { cmdApproveAll(decision); return; }
+  const id = argv.slice(1).find((a, i, all) => !a.startsWith("--") && all[i - 1] !== "--for");
+  if (!id) { console.error(`Usage: opengate ${decision} <id>${decision === "approve" ? " [--for 1d|7d]" : ""}   (ids: opengate approvals)`); process.exitCode = 2; return; }
+  // `--for 1d|7d|<n>m|h|d`: a standing approval for the exact same call (standing.ts). Default is once. Checked before anything is written.
+  const forRaw = argv.find((a) => a.startsWith("--for="))?.slice(6) ?? flag("for");
+  let forMs: number | undefined;
+  if (argv.some((a) => a === "--for" || a.startsWith("--for="))) {
+    if (decision === "deny") { console.error("opengate: --for applies to approve only (a denial is never standing)"); process.exitCode = 2; return; }
+    const ms = parseStandingSpan(forRaw);
+    if (ms === null) { console.error(`opengate: --for "${String(forRaw ?? "").slice(0, 20)}" is not a duration like 1d, 7d, 12h or 90m (1m–30d)`); process.exitCode = 2; return; }
+    forMs = ms;
+  }
   const ledger = new Ledger();
   try {
-    const r = answerById(ledger, id, decision, Date.now(), { useMs: deferredWindowsFor(loadPolicy()).useMs });
+    const home = loadPolicy();
+    const r = answerById(ledger, id, decision, Date.now(), { useMs: deferredWindowsFor(home).useMs, ...(forMs !== undefined ? { forMs, policy: home } : {}) });
+    if (r.ok) console.log(r.message);
+    else { console.error(`opengate: ${r.message}`); process.exitCode = 1; }
+  } finally {
+    ledger.close();
+  }
+}
+
+/**
+ * `opengate approve --all [--agent <name>] [--for 7d]` — "Genel onay": every ask of one agent passes for a period (standing.ts).
+ * Operator terminal only (refusedForAgent ran first); `--for` defaults to 7d and is capped by approvals.standingMax. `--agent` may be
+ * left out only while the waiting asks all belong to one agent.
+ */
+function cmdApproveAll(decision: "approve" | "deny"): void {
+  if (decision === "deny") { console.error("opengate: --all applies to approve only (a denial is never blanket)"); process.exitCode = 2; return; }
+  const agentRaw = argv.find((a) => a.startsWith("--agent="))?.slice(8) ?? flag("agent");
+  const forRaw = argv.find((a) => a.startsWith("--for="))?.slice(6) ?? flag("for");
+  const ledger = new Ledger();
+  try {
+    const home = loadPolicy();
+    let forMs = blanketSpanMs(home);
+    if (forRaw !== undefined) {
+      const ms = parseStandingSpan(forRaw);
+      if (ms === null) { console.error(`opengate: --for "${String(forRaw).slice(0, 20)}" is not a duration like 1d, 7d, 12h or 90m (1m–30d)`); process.exitCode = 2; return; }
+      forMs = ms;
+    }
+    let agent = typeof agentRaw === "string" ? agentRaw.trim() : "";
+    if (!agent) {
+      const seen = new Set(pendingApprovals(ledger).map((a) => requestAgent(ledger, a.nonce)).filter((x): x is string => x !== null));
+      if (seen.size !== 1) { console.error(`opengate: say which agent: opengate approve --all --agent <name> --for 7d${seen.size > 1 ? `   (waiting asks belong to: ${[...seen].join(", ")})` : ""}`); process.exitCode = 2; return; }
+      agent = [...seen][0]!;
+    }
+    const r = createBlanket(ledger, { agent, forMs, via: "cli", policy: home });
+    if (!r.ok) { console.error(`opengate: ${r.message}`); process.exitCode = 1; return; }
+    const g = r.grant;
+    console.log(`BLANKET approval ${g.id}: every ask of ${g.agent} passes without asking until ${new Date(g.expiresAt).toISOString().slice(0, 16).replace("T", " ")} UTC (${standingSpanText(g.spanMs)}) — except: ${blanketExclude(home).join(", ") || "nothing"}; denies still deny. Each pass is a StandingGrantUsed receipt. List: opengate grants · end it: opengate revoke ${g.id} (or --all)`);
+  } finally {
+    ledger.close();
+  }
+}
+
+/** `opengate grants [--all] [--json]` — the standing approvals (standing.ts): id, agent, tool, redacted input, cwd, expiry, uses. Read-only. */
+function cmdGrants(): void {
+  const ledger = new Ledger();
+  try {
+    const policy = loadPolicy();
+    const now = Date.now();
+    const all = grantViews(ledger, policy, now);
+    const shown = has("all") ? all : all.filter((g) => g.state === "active" || g.state === "off");
+    if (has("json")) { console.log(JSON.stringify(shown.map(({ fp: _fp, ...g }) => ({ ...g, summary: redact(g.summary) })), null, 2)); return; }
+    if (!standingEnabled(policy)) console.log("Standing approvals are OFF (policy approvals.standing: false): no grant matches while that holds.");
+    if (!shown.length) { console.log(has("all") ? "No standing grants were ever made." : "No active standing grants. (A phone answer of 1 gün / 7 gün, or `opengate approve <id> --for 7d`, makes one; `opengate approve --all --agent <name>` makes a blanket.)"); return; }
+    for (const g of shown) console.log(grantLine(g, now, policy));
+    console.log(`\nEnd one: opengate revoke <id> · all: opengate revoke --all · cap ${standingSpanText(standingMaxMs(policy))} (approvals.standingMax)`);
+  } finally {
+    ledger.close();
+  }
+}
+
+/** `opengate revoke <grant-id>|--all` — end standing approvals now. Human-only, like approve. */
+function cmdRevoke(): void {
+  if (refusedForAgent("`opengate revoke`")) return;
+  const which = has("all") ? "all" : argv[1];
+  if (!which || which.startsWith("--")) { console.error("Usage: opengate revoke <grant-id> | --all   (ids: opengate grants)"); process.exitCode = 2; return; }
+  const ledger = new Ledger();
+  try {
+    const r = revokeGrants(ledger, loadPolicy(), which, "cli");
     if (r.ok) console.log(r.message);
     else { console.error(`opengate: ${r.message}`); process.exitCode = 1; }
   } finally {
@@ -2236,6 +2325,8 @@ function cmdHalt(): void {
   const ledger = new Ledger();
   try {
     ledger.append({ agent: "opengate", sessionId: sessionFromEnv() ?? "manual", eventType: "HaltSet", cwd: process.cwd(), payload: { id: state.id, until: state.until, reason: state.reason, by: state.by } });
+    // Incident mode ends "Her şeye onay" for good (standing.ts): it does not come back at `resume`.
+    endTrustAll(ledger, loadPolicy(), { by: "cli", why: INCIDENT_WHY });
   } catch { /* the halt is in force; a failed receipt must not undo it */ } finally { ledger.close(); }
   if (syncConfigured(home)) requestPush(home);
   console.log(`HALTED${state.until ? ` until ${state.until}` : ""}: every tool call except reading this project's files is denied ("halted by operator")${syncConfigured(home) ? "; other devices follow at their next sync" : ""}. Lift it with \`opengate resume\` in your own terminal.`);
@@ -2342,6 +2433,11 @@ function cmdCheckpoint(): void {
  * With --at it first sleeps until that instant: the gate starts one of these, detached, for every request it sends,
  * so an unanswered request does not keep tappable buttons (expiry-sweep.ts).
  */
+/** "Yeniden iste" needs someone to read the press: an expired message keeps the button only while the chat loop is listening. */
+function reaskOpts(): { reaskSecret?: Buffer } {
+  try { return inboxLive() ? { reaskSecret: approvalSecret() } : {}; } catch { return {}; }
+}
+
 async function cmdTelegramReconcile(): Promise<void> {
   const env = telegramEnv();
   if (!env.token || !env.chat) return;
@@ -2349,7 +2445,7 @@ async function cmdTelegramReconcile(): Promise<void> {
   if (has("at") && Number.isFinite(at)) await new Promise<void>((resolve) => setTimeout(resolve, sweepDelayMs(at)));
   const ledger = new Ledger();
   try {
-    const n = await reconcileMessages(ledger, botApi(env.token, env.apiBase));
+    const n = await reconcileMessages(ledger, botApi(env.token, env.apiBase), Date.now(), reaskOpts());
     if (!has("at")) console.log(`Edited ${n} message(s).`);
   } finally { ledger.close(); }
 }
@@ -3151,12 +3247,13 @@ function cmdTodo(): void {
       return;
     }
 
-    const open = store.open(undefined, has("all") ? undefined : process.cwd());
+    const scope = has("all") ? undefined : process.cwd();
+    const open = store.open(undefined, scope);
     if (!open.length) {
-      console.log(has("all") ? "Nothing open." : `Nothing open for ${process.cwd()}. Use --all for every project.`);
+      console.log(has("all") ? "Nothing open." : `Nothing open for ${process.cwd()}. ${todoCountLine(store, scope)}`);
       return;
     }
-    console.log(renderTasks(open));
+    console.log(`${renderTasks(open)}\n\n${todoCountLine(store, scope, open.length)}`);
   } finally {
     ledger.close();
   }
@@ -3846,6 +3943,36 @@ function cmdFriction(): void {
   }
 }
 
+/** Failure immunity: the table the gate reads, and the shadow/advise comparison (immunity.ts). Opt-in through the policy key `immunity`. */
+async function cmdImmunity(): Promise<void> {
+  const sub = argv[1] && !argv[1].startsWith("--") ? argv[1] : "report";
+  if (sub !== "report" && sub !== "refresh" && sub !== "show") { console.error("Usage: opengate immunity [report|refresh|show] [--days 30] [--min 3] [--json]"); process.exitCode = 2; return; }
+  const im = await import("./immunity.ts");
+  const num = (name: string, d: number, lo: number, hi: number): number => { const v = Number(flag(name) ?? d); return Number.isInteger(v) && v >= lo && v <= hi ? v : d; };
+  const cfg = { days: num("days", im.IMMUNITY_DEFAULTS.days, 1, 365), minFailures: num("min", im.IMMUNITY_DEFAULTS.minFailures, 2, 50) };
+  if (sub === "show") {
+    const t = im.readImmunityTable();
+    if (!t) { console.log("No table yet. `opengate immunity refresh` writes it."); return; }
+    if (has("json")) { console.log(JSON.stringify(t, null, 2)); return; }
+    console.log(`Table built ${t.built} (threshold ${t.minFailures}, last ${t.days} days): ${Object.keys(t.entries).length} call(s)`);
+    for (const [sig, e] of Object.entries(t.entries)) console.log(`  ${sig}  ${e.n}x  last ${e.last.slice(0, 16)}  ${e.tool}: ${e.example}`);
+    return;
+  }
+  const ledger = new Ledger();
+  try {
+    if (sub === "refresh") {
+      const t = im.buildImmunityTable(ledger.scanAll(), cfg);
+      const file = im.writeImmunityTable(t);
+      console.log(`${Object.keys(t.entries).length} call(s) at ${cfg.minFailures}+ identical failures in a row (last ${cfg.days} days) -> ${file}`);
+      return;
+    }
+    const r = im.immunityReport(ledger.scanAll(), cfg);
+    console.log(has("json") ? JSON.stringify(r, null, 2) : im.renderImmunityReport(r));
+  } finally {
+    ledger.close();
+  }
+}
+
 /** Suggestions derived from measurement; this command promotes nothing. */
 function cmdCoach(): void {
   // `coach cards` — whether the one-line teaching at session start works (cards.ts).
@@ -3922,12 +4049,21 @@ async function doctorChecks(opts: { offline?: boolean } = {}): Promise<Check[]> 
     ...(syncConfigured(opengateHome()) ? { syncAgent: agentState(opengateHome()) } : {}),
     // `permission` is Claude Code's alone; doctor checks it there ("away approvals wired").
     expectedTails: WIRED_TAILS.filter((t) => t !== "mcp" && t !== "permission"),
+    ...(process.argv[1] ? { entry: process.argv[1] } : {}),
     policyFile: policyPath(),
     ledgerPath: defaultDbPath(),
     backupDir: join(opengateHome(), "backups"),
     anchorMaxAgeDays: anchorMaxAgeDays(),
     anchorFreshness: anchorFreshnessOrNull(),
     halt: activeHalt(opengateHome()),
+    // Incident mode (mode.ts). Only an existing ledger is opened: doctor must not create the file it checks.
+    incident: (() => { if (!existsSync(defaultDbPath())) return null; try { const l = new Ledger(); try { return modeLine(currentMode(l)); } finally { l.close(); } } catch { return null; } })(),
+    // Loop guard (loop-guard.ts), shadow: its thresholds and what it recorded in 7 days. The home policy file decides its settings.
+    loopGuard: (() => {
+      const cfg = loopConfig(loadPolicyFile(policyPath()) ?? undefined);
+      if (!existsSync(defaultDbPath())) return loopDoctorLine(cfg, null);
+      try { const l = new Ledger(); try { return loopDoctorLine(cfg, cfg.on ? loopSummary(l) : null); } finally { l.close(); } } catch { return loopDoctorLine(cfg, null); }
+    })(),
     remoteBackup: readRemoteState(opengateHome()),
     processes: (() => { try { return processCensus(realpathSync(process.argv[1]!)); } catch { return null; } })(),
     mcpConfigPath: join(homedir(), ".claude.json"),
@@ -3939,6 +4075,17 @@ async function doctorChecks(opts: { offline?: boolean } = {}): Promise<Check[]> 
     env: process.env,
     telegramEnv: { files: telegramEnvFiles(homedir()) },
   });
+  // The model layer's line exists only when a models.json does; its code is loaded only then (ADR-036 K10).
+  try {
+    if (existsSync(join(opengateHome(), "models.json"))) {
+      const { modelLayerCheck } = await import("./models/cli.ts");
+      let ledger: Ledger | null = null;
+      try { ledger = new Ledger(); } catch { ledger = null; }
+      const check = modelLayerCheck(opengateHome(), process.cwd(), ledger);
+      try { ledger?.close(); } catch { /* closing */ }
+      if (check) checks.push(check);
+    }
+  } catch { /* doctor's other checks stand */ }
   return checks;
 }
 
@@ -3997,10 +4144,66 @@ async function cmdDoctor(): Promise<void> {
   if (has("json")) {
     console.log(JSON.stringify(checks, null, 2));
   } else {
-    console.log(renderDoctor(checks));
+    console.log(renderDoctor(checks, { all: has("all") }));
   }
   // Non-zero when anything is wrong, so this can sit in a cron and be trusted.
   if (checks.some((c) => !c.ok)) process.exitCode = 1;
+}
+
+/**
+ * `opengate status [--json]` (status.ts): the state of this home on one screen. Reads only — no hook is run, no chain
+ * walked, no receipt written; the warm daemon is pinged (authenticated, 400 ms at most). Always exit 0: a state is not a failure.
+ */
+async function cmdStatus(): Promise<void> {
+  const { probeDaemon, renderStatus, statusReport } = await import("./status.ts");
+  const home = opengateHome();
+  const report = statusReport(home, currentVersion(), { daemon: await probeDaemon(home) });
+  console.log(has("json") ? JSON.stringify(report, null, 2) : redact(renderStatus(report)));
+}
+
+/**
+ * `opengate uninstall [--dry-run] [--json]` / `opengate uninstall --apply` (uninstall.ts).
+ *
+ * The dry run is the default and the only thing an agent, a pipe or a test can run: it reads and prints. `--apply`
+ * turns the gate off for every harness, so it is the operator's call (actor.ts: a terminal, no agent variable) — and
+ * `--dry-run` wins when both are given. Under `node --test` a real account home is refused outright, whatever the flags.
+ */
+function cmdUninstall(): void {
+  const home = homedir();
+  const opts = { home, dataDir: opengateHome(), tails: WIRED_TAILS };
+  const apply = has("apply") && !has("dry-run");
+  if (!apply) {
+    const plan = uninstallPlan(opts);
+    console.log(has("json") ? JSON.stringify(plan, null, 2) : renderUninstallPlan(plan));
+    return;
+  }
+  const refusal = agentRefusal("uninstalling (it switches the gate off in every harness)");
+  if (refusal) { console.error(refusal); process.exitCode = 2; return; }
+  let accountHome = "";
+  try { accountHome = realpathSync(userInfo().homedir); } catch { /* no passwd entry: nothing to compare */ }
+  if (process.env.NODE_TEST_CONTEXT && accountHome && (() => { try { return realpathSync(home) === accountHome; } catch { return false; } })()) {
+    console.error("opengate: uninstall --apply refused — running under node --test against a real account home.");
+    process.exitCode = 2;
+    return;
+  }
+  const claude = findClaudeCli();
+  const r = applyUninstall(opts, {
+    ...(claude ? { claudeMcpRemove: (name: string): boolean => {
+      if (!/^[a-z0-9-]+$/.test(name)) return false;
+      try { execFileSync(claude, ["mcp", "remove", "--scope", "user", name], { stdio: "ignore", timeout: 15_000, shell: process.platform === "win32" }); return true; } catch { return false; }
+    } } : {}),
+  });
+  console.log(has("json") ? JSON.stringify(r, null, 2) : renderUninstallResults(r, home));
+  try {
+    const ledger = new Ledger();
+    try {
+      ledger.append({
+        agent: "opengate", sessionId: sessionFromEnv() ?? "cli", eventType: "Uninstalled", toolName: null, cwd: null,
+        payload: { actor: actorFromEnv(), version: currentVersion(), steps: r.results.map((x) => ({ target: x.step.target, kind: x.step.kind, count: x.step.count, status: x.status })) },
+      });
+    } finally { ledger.close(); }
+  } catch { /* the uninstall stands without its receipt */ }
+  if (r.results.some((x) => x.status === "failed")) process.exitCode = 1;
 }
 
 /**
@@ -4172,6 +4375,24 @@ function cmdRekey(): void {
   } finally {
     after.close();
   }
+}
+
+/**
+ * `opengate maintain` also empties the shadow judge's queue (judge-shadow.ts): the safety net for entries no drainer
+ * picked up. Only when something is queued, only while the home policy still has a shadow judge (the drainer checks),
+ * one pass, no lingering. Never fails the maintenance run.
+ */
+async function drainShadowJudge(): Promise<void> {
+  if (has("rekey")) return;
+  try {
+    const { shadowQueueState } = await import("./judge-shadow-queue.ts");
+    const state = shadowQueueState(opengateHome());
+    if (!state.queued && !state.dropped) return;
+    const { runDrainer } = await import("./judge-shadow.ts");
+    const { gateJudge } = await import("./judge-pick.ts");
+    const s = await runDrainer({ home: opengateHome(), policy: () => loadPolicy(), judgeFor: (jc) => gateJudge(jc, knownSecretRef), openLedger: () => new Ledger() }, { lingerMs: 0 });
+    if (s.locked && !has("json")) console.error(redact(`judge shadow queue: ${s.answered} answered, ${s.failed} failed, ${s.discarded} discarded (judge off), ${s.dropped} dropped (queue full)`));
+  } catch { /* the queue waits for the next drainer */ }
 }
 
 /** Verify and compact the ledger, then refresh its readable redacted mirror. */
@@ -4610,7 +4831,15 @@ function cmdHintUsage(): void {
     const store = new MemoryStore(ledger);
     const text = (id: number): string | null => store.get(id)?.content ?? null;
     const u = hintUsage(ledger.getMany(ids), text);
-    console.log(has("json") ? JSON.stringify({ days, ...u }, null, 2) : renderHintUsage(u, days, text));
+    // The keep / off-by-default verdict (hint-verdict.ts): a recommendation printed under the measurement, nothing more.
+    const minSample = flag("min-sample");
+    if (minSample !== undefined && !(Number.isInteger(Number(minSample)) && Number(minSample) >= 1)) {
+      console.error("--min-sample takes a whole number of measurable handings (1 or more)");
+      process.exitCode = 2;
+      return;
+    }
+    const verdict = hintVerdict(u, minSample === undefined ? {} : { minSample: Number(minSample) });
+    console.log(has("json") ? JSON.stringify({ days, ...u, verdict }, null, 2) : renderHintUsage(u, days, text) + "\n" + renderHintVerdict(verdict, days));
   } finally {
     ledger.close();
   }
@@ -4629,7 +4858,9 @@ function cmdLatency(): void {
   const days = Number(flag("days") ?? 7) || 7;
   const split = flag("compare");
   if (split !== undefined) { cmdLatencyCompare(split, days); return; }
-  const sinceMs = Date.now() - days * 86_400_000;
+  if (has("breakdown")) { cmdLatencyBreakdown(days); return; }
+  const nowMs = Date.now();
+  const sinceMs = nowMs - days * 86_400_000;
   const since = new Date(sinceMs).toISOString();
   const { runs, ...scan } = scanTranscripts(flag("dir") ?? join(homedir(), ".claude", "projects"), { sinceMs });
   const ledger = new Ledger();
@@ -4641,12 +4872,37 @@ function cmdLatency(): void {
     ).all(since) as Array<{ e: string; n: number }>).map((r) => [r.e === "GateDecision" ? "PreToolUse" : r.e, r.n]));
     // Decisions a human waited on (an approver was asked) measure the human, not the gate.
     const samples = (db.prepare(
-      `SELECT agent, CAST(json_extract(payload, '$.ms') AS REAL) AS ms FROM events
+      `SELECT agent, CAST(json_extract(payload, '$.ms') AS REAL) AS ms, json_extract(payload, '$.warm') AS warm FROM events
         WHERE ts >= ? AND event_type = 'GateDecision' AND json_valid(payload)
           AND json_type(payload, '$.ms') IN ('integer', 'real') AND json_extract(payload, '$.approver') IS NULL`,
-    ).all(since) as Array<{ agent: string; ms: number }>);
-    const report = { days, rows: latencyRows(runs, counts), scan, gate: gateInProcess(samples) };
+    ).all(since) as Array<{ agent: string; ms: number; warm: number | null }>).map((s) => ({ agent: s.agent, ms: s.ms, warm: s.warm === 1 }));
+    // PR-1: the stamp says which build, window and sample sizes the numbers are from; each row carries its verdict.
+    const stamp = latencyStamp({ version: currentVersion(), days, sinceMs, nowMs, decisions: samples.length, hookRuns: runs.filter((r) => r.ms !== null).length, transcripts: scan.files });
+    const report = { days, stamp, rows: latencyRows(runs, counts), scan, gate: gateInProcess(samples) };
     console.log(has("json") ? JSON.stringify(report, null, 2) : renderLatency(report));
+  } finally {
+    ledger.close();
+  }
+}
+
+/**
+ * `opengate latency --breakdown [--days 7] [--json]` (PR-5): the gate's time by phase, from the phases each
+ * decision wrote on its own receipt (gate-breakdown.ts). Read-only.
+ */
+function cmdLatencyBreakdown(days: number): void {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString();
+  const ledger = new Ledger();
+  try {
+    const rows = ledger.database.prepare(
+      `SELECT agent, CAST(json_extract(payload, '$.ms') AS REAL) AS ms, json_extract(payload, '$.warm') AS warm,
+              json_extract(payload, '$.phases') AS phases, json_extract(payload, '$.tail') AS tail FROM events
+        WHERE ts >= ? AND event_type = 'GateDecision' AND json_valid(payload)
+          AND json_type(payload, '$.ms') IN ('integer', 'real') AND json_extract(payload, '$.approver') IS NULL`,
+    ).all(since) as Array<{ agent: string; ms: number; warm: number | null; phases: string | null; tail: string | null }>;
+    const parse = (s: string | null) => { try { return s ? phasesOf(JSON.parse(s)) : null; } catch { return null; } };
+    const samples = rows.flatMap((r) => { const phases = parse(r.phases); return phases ? [{ agent: r.agent, warm: r.warm === 1, ms: r.ms, phases, tail: parse(r.tail) }] : []; });
+    const report = { days, version: currentVersion(), breakdown: gateBreakdown(samples), without: rows.length - samples.length };
+    console.log(has("json") ? JSON.stringify(report, null, 2) : renderBreakdown(report));
   } finally {
     ledger.close();
   }
@@ -5103,15 +5359,23 @@ function cmdFact(): void {
 function cmdWhy(): void {
   const query = argv.slice(1).filter((a) => !a.startsWith("--")).join(" ");
   if (!query.trim()) {
-    console.log("Usage: opengate why \"<a fact the brain knows>\"");
+    console.log("Usage: opengate why \"<a fact the brain knows>\"   |   opengate why <event id> [--json]   (the receipt chain around one event)");
     return;
   }
-  // `why event <id>`: one receipt, e.g. the untrusted-content taint behind an ask (why-event.ts).
-  const ev = /^(?:event|decision)\s+#?(\d+)$/i.exec(query.trim());
+  // `why <id>` / `why #<id>` / `why event <id>`: the receipt chain around one event (why-chain.ts) — request, answer, grant,
+  // rule and decision, the call that ran, the model call and its files — after what that one receipt says (why-event.ts).
+  const ev = /^(?:(?:event|decision)\s+)?#?(\d+)$/i.exec(query.trim());
   if (ev) {
     const l = new Ledger();
     try {
-      console.log(explainEvent((ids) => l.getMany(ids), Number(ev[1])));
+      const id = Number(ev[1]);
+      const chain = receiptChain(l, id);
+      if (has("json")) { console.log(JSON.stringify(chain, null, 2)); if (!chain.found) process.exitCode = 1; return; }
+      const [one] = l.getMany([id]);
+      // The single-receipt explanation exists for two types; for every other type the chain line says what it is.
+      if (one && (one.eventType === "GateDecision" || one.eventType === "UntrustedContentSeen")) console.log(`${explainEvent((ids) => l.getMany(ids), id)}\n`);
+      console.log(renderChain(chain));
+      if (!chain.found) process.exitCode = 1;
     } finally { l.close(); }
     return;
   }
@@ -5696,6 +5960,19 @@ async function cmdSessionHint(): Promise<void> {
         }
       } catch { /* same courtesy rule */ }
     }
+    // The operator's briefing card for this scope, only when one exists and its receipt vouches for it (brief.ts).
+    let brief: BriefHint | null = null;
+    if (input.source === "startup" || input.source === "clear" || input.source === "compact") {
+      try {
+        brief = briefHint([input.cwd, input.cwd ? projectRoot(input.cwd) : undefined], ledger, opengateHome());
+        if (brief) {
+          ledger.append({
+            agent: "opengate", sessionId: input.session_id ?? "unknown", eventType: "SessionHint", cwd: input.cwd ?? null,
+            payload: { brief: brief.receipt, tokens: brief.tokens, ...(input.source === "compact" ? { source: "compact" } : {}) },
+          });
+        }
+      } catch { brief = null; /* a card we cannot read is a card we do not tell */ }
+    }
     // Sync (S2): where another device left off in THIS project, and an honest
     // offline notice (sync-resume.ts). Never on compact: direction only there.
     let syncLines: string[] = [];
@@ -5705,6 +5982,11 @@ async function cmdSessionHint(): Promise<void> {
     let loosened: string | null = null;
     if (input.source !== "compact") {
       try { loosened = policyNotice(ledger, opengateHome(), input.session_id ?? "unknown"); } catch { /* never costs the session */ }
+    }
+    // Limit-aware pacing (pace-cmd.ts): off unless policy.json turns it on; then one line, and the effort for NEW sessions is written.
+    let paceLine: string | null = null;
+    if (input.source === "startup" || input.source === "clear") {
+      try { paceLine = (await import("./pace-cmd.ts")).paceTick({ home: opengateHome(), ledger, session: input.session_id ?? null, cwd: input.cwd ?? null })?.line ?? null; } catch { /* never costs the session */ }
     }
     ledger.close();
     // One short line when this project carries the working rules: they win over conflicting repo rules (starts only, like the counts).
@@ -5716,7 +5998,7 @@ async function cmdSessionHint(): Promise<void> {
       notice = offer ? updateLine(offer) : null;
       spawnRefresh();
     }
-    const hint = (input.source === "compact" ? [direction?.text] : [loosened, counts, rulesLine, direction?.text, ...syncLines, tip, notice ? `${notice} (mention it to the user once)` : null]).filter(Boolean).join("\n");
+    const hint = (input.source === "compact" ? [brief?.text, direction?.text] : [loosened, counts, rulesLine, brief?.text, direction?.text, ...syncLines, paceLine, tip, notice ? `${notice} (mention it to the user once)` : null]).filter(Boolean).join("\n");
     if (!hint) return;
     // One systemMessage for the human: a loosened policy first, then a newer release (two keys would overwrite).
     const shown = [loosened, notice].filter(Boolean).join("\n");
@@ -5969,6 +6251,17 @@ function cmdVerify(): void {
   }
   for (const line of foreignLines) (foreignOk ? console.log : console.error)(line);
   if (!foreignOk) process.exitCode = 1;
+  // ADR-037: when a git anchor remote is configured, its latest anchor must still be in this chain.
+  if (res.brokenAtId == null && res.unverifiable === 0) {
+    try {
+      const l = new Ledger();
+      try {
+        const g = verifyConfiguredGitAnchor(l, opengateHome());
+        for (const line of g.lines) (g.ok && !g.warn ? console.log : console.error)(line);
+        if (!g.ok) process.exitCode = 1;
+      } finally { l.close(); }
+    } catch { /* the chain verdict above stands */ }
+  }
 }
 
 /**
@@ -5977,6 +6270,7 @@ function cmdVerify(): void {
  * `<home>/anchor/heads/`; `--file` and `--git` are the external copies. Never pushes, never contacts a network.
  */
 function cmdAnchor(): void {
+  if (argv[1] === "push") { cmdAnchorPush(); return; }
   const ledger = new Ledger();
   try {
     const a = makeAnchor(ledger, opengateHome());
@@ -6000,6 +6294,53 @@ function cmdAnchor(): void {
     if (written.length === 1) lines.push("  note: this copy lives beside the ledger; move one out (--git + push, --file to another host, or an RFC 3161 stamp) for it to mean anything against someone holding this machine");
     ledger.append({ agent: "opengate", sessionId: sessionFromEnv() ?? "cli", eventType: "ChainAnchored", cwd: process.cwd(), payload: { head: a.head, lastId: a.lastId, count: a.count, keyId: a.keyId, targets: written.map((w) => (w.startsWith("git:") ? w : "file")) } });
     console.log(has("json") ? JSON.stringify(a, null, 2) : lines.join("\n"));
+  } finally { ledger.close(); }
+}
+
+/**
+ * `opengate anchor push [--git <dir-or-url>] [--branch <name>] [--dry-run] [--sign]` — the signed chain head as one commit on the
+ * `opengate-anchors` branch of a git repo (anchor-git.ts, ADR-037). Without `--git` the remote remembered from the last
+ * push is used, so a cron line needs no argument. `--dry-run` builds the commit in a scratch repo and pushes nothing,
+ * remembers nothing, writes no receipt. Never forces a push.
+ */
+function cmdAnchorPush(): void {
+  const home = opengateHome();
+  const usage = "Usage: opengate anchor push [--git <dir-or-url>] [--branch <name>] [--dry-run] [--sign]";
+  const gi = argv.indexOf("--git");
+  const given = gi >= 0 ? argv[gi + 1] : undefined;
+  if (gi >= 0 && (!given || given.startsWith("--"))) { console.error(`opengate: --git needs a directory or URL\n${usage}`); process.exitCode = 2; return; }
+  const bi = argv.indexOf("--branch");
+  const branchArg = bi >= 0 ? argv[bi + 1] : undefined;
+  if (bi >= 0 && (!branchArg || branchArg.startsWith("--") || !isPlainBranch(branchArg))) { console.error(`opengate: --branch needs a plain branch name\n${usage}`); process.exitCode = 2; return; }
+  const dryRun = has("dry-run");
+  const configured = readGitAnchorConfig(home);
+  let remote: string;
+  try {
+    if (given) remote = normalizeAnchorRemote(given);
+    else if (configured) remote = configured.remote;
+    else { console.error(`opengate: no git remote configured: name one with --git <dir-or-url>\n${usage}`); process.exitCode = 2; return; }
+  } catch (err) { console.error(`opengate: ${err instanceof Error ? err.message : String(err)}`); process.exitCode = 2; return; }
+  const branch = branchArg ?? (given ? ANCHOR_BRANCH : configured?.branch ?? ANCHOR_BRANCH);
+  const ledger = new Ledger();
+  try {
+    let a: Anchor;
+    try { a = makeAnchor(ledger, home); } catch (err) { console.error(`opengate: ${err instanceof Error ? err.message : String(err)}`); process.exitCode = 1; return; }
+    let r: PushResult;
+    try { r = pushAnchorToGit(a, { remote, branch, dryRun, sign: has("sign") }); } catch (err) {
+      console.error(`opengate: anchor push failed: ${redact(err instanceof Error ? err.message : String(err))}`);
+      process.exitCode = 1;
+      return;
+    }
+    const where = publicAnchorRemote(remote);
+    if (r.status === "dry-run") {
+      console.log(`dry run: would ${r.created ? "create" : "extend"} branch ${r.branch} on ${where} with one commit for head #${a.lastId} (${a.head.slice(0, 16)}…, ${a.count} events, ${a.ts}); nothing pushed, nothing written here.`);
+      return;
+    }
+    if (r.status === "unchanged") { console.log(`already anchored: ${where} branch ${r.branch} holds head #${a.lastId}; nothing to push.`); return; }
+    writeAnchorFile(a, homeAnchorFile(home, a));
+    writeGitAnchorConfig(home, { remote, branch, setAt: a.ts });
+    ledger.append({ agent: "opengate", sessionId: sessionFromEnv() ?? "cli", eventType: "ChainAnchored", cwd: process.cwd(), payload: { head: a.head, lastId: a.lastId, count: a.count, keyId: a.keyId, targets: ["file", `git:${where}#${r.branch}`], commit: r.commit } });
+    console.log(`anchored head #${a.lastId} (${a.head.slice(0, 16)}…, ${a.count} events) → ${where} branch ${r.branch}, commit ${r.commit?.slice(0, 12)}.\n  schedule it yourself, e.g. a daily cron line: 17 3 * * *  opengate anchor push   (this command installs nothing)`);
   } finally { ledger.close(); }
 }
 
@@ -6488,12 +6829,19 @@ Usage:
   opengate init [--settings <path>] [--command <cmd>] [--no-hint] [--no-mcp]   wire hooks, the prompt hint (the brain's matching facts on a prompt) and the MCP server
   opengate hook [--hint]                                 ingest one event from stdin (--hint: hand over up to 3 matching facts; OPENGATE_HINT=pointer for one line)
   opengate hint --replay [--days 7]                      what --hint would have said on past prompts; prints to nobody
-  opengate hint --usage [--days 14] [--json]             did the live hint help: facts handed vs visibly used, facts asked for but never handed
-  opengate latency [--days 7] [--dir <path>] [--json]    what each hook costs the agent: Claude Code's own timings, and the gate's share from its receipts
+  opengate hint --usage [--days 14] [--min-sample 30] [--json]  did the live hint help: facts handed vs visibly used, facts asked for but never handed; ends with a verdict (visibly used >= 10% = KEEP, under = RECOMMEND_DEFAULT_OFF, too few = INSUFFICIENT_DATA) that recommends and changes nothing
+  opengate latency [--days 7] [--dir <path>] [--json]    what each hook costs the agent: Claude Code's own timings, and the gate's share from its receipts (stamped; a verdict per row)
+  opengate latency --breakdown [--days 7] [--json]       the gate's time by phase (process start, module load, policy, decision, receipt), from each decision's receipt
   opengate triage [--limit 5] [--all] [--json]           what to look at next: work waiting on you, open work ranked with reasons, friction, unanswered asks
   opengate triage --judge auto|ollama|jev [--model m]    the same, the top 12 re-ranked by a judge; auto = Jev if keyed and consented, else local, else none
   opengate diagnostics [--out <path>] [--json]           one local support file for an issue report: doctor checks, policy switches, hooks, ledger counts, error log tail; redacted, sent nowhere
   opengate route "<work>" [--kind k] [--json]            which lane a piece of work should go to, and why (prior + this week's delegations)
+  opengate ask --model <alias> "<prompt>" [--file <path>]… [--json]   ask a configured model one question: no tools; --file attaches project files after redaction (credential files refused); receipted without the text. A remote alias leaves this machine and is refused before sending when its worst-case cost passes your limits
+  opengate model list|test [<alias>] [--json]            the model layer: providers (local / REMOTE), aliases, calls and spend today; test probes each provider's model list (no prompt, no call counted, nothing billed)
+  opengate model add <name> --url <loopback URL> [--model m --alias a] [--scope dir]… [--calls N]   add a local provider to models.json (operator only)
+  opengate model add <name> --kind anthropic|openai --url https://… --model m --alias a --price-in N --price-out N [--per-call-usd N --per-session-usd N --per-day-usd N] [--key store|env:NAME|vault:NAME] [--host name]…   add a REMOTE provider: priced per million tokens, with money limits you write (operator only)
+  opengate model key [list] | set <provider> [--stdin] | rm <provider> | test [<provider>]   a provider's API key, encrypted at rest (OS keychain, else a sealed 0600 file); typed with echo off or piped — never an argument, never shown, never in models.json or the ledger
+  opengate mcp-models                                    the optional second MCP server: ask + models (not registered by init)
   opengate route --replay [--days 14] [--floor 1]        what the prompt-time route line would have said on past prompts; records nothing
   opengate route --usage [--days 14] [--json]            were the prompt-time route lines taken (routing.hint must be on)
   opengate gate                                          PreToolUse approval gate (fail-closed)
@@ -6504,6 +6852,7 @@ Usage:
   opengate telegram check                                is another process polling this bot token (409 conflict)?
   opengate record off|on|status                          keep this project's content out of the ledger; the gate is unaffected
   opengate halt [--reason "…"] [--for 1h] | halt status | resume   kill switch: deny every tool call but reading the project (operator only; follows to synced devices)
+  opengate pace [--json] | set <claude|codex> --used <n> --resets "tue 03:00" | record | env | args <tool> | apply | revert   limit-aware pacing (off by default): spread what is left of a plan's weekly limit until it resets; recommends, and when on sets, the effort for new sessions (docs/pace.md)
   opengate lease grant --level <1|2|3> --for <30m|6h|1d> [--agent <name>] [--note ...] [--max-ok]|status|revoke [id]  a time-boxed standing approval: while it lasts the built-in asks that level covers are allowed (1 routine · 2 risky-but-recoverable · 3 the rest, never the gate's own governance). Max 24h (7d with --max-ok). The agent's own grant asks the operator.
   opengate away on [--for 2h]|off|status                 while away, Claude Code's permission dialogs go to Telegram; silence keeps the dialog
   opengate telegram chat [--once]                        the brain on your phone: bugün, neden, bekleyen, işler, or any question
@@ -6513,7 +6862,17 @@ Usage:
   opengate checkpoint list|show <id>|restore <id> [--yes]  restore points the gate took before destructive shell commands
   opengate gate replay --policy <file> [--days 30]       what a policy edit would have decided over your real calls; changes nothing
   opengate gate replay --policy synced[:<receipt>]       what the last policy change sync applied here does to your real calls
-  opengate approve|deny <id>                             answer one waiting ask from the terminal
+  opengate approve|deny <id> [--for 1d|7d]               answer one waiting ask from the terminal; approve --for makes a standing grant for the exact same call
+  opengate approve --all [--agent <name>] [--for 7d]     "Genel onay": every ask of one agent passes unasked for a period (default 7d, cap approvals.standingMax); governance still asks (approvals.blanketExclude), denies still deny
+  opengate grants [--all] [--json]                       standing approvals (BLANKET ones marked): id, agent, tool, input (redacted), cwd, expiry, uses
+  opengate revoke <grant-id> | --all                     end standing approvals now (operator terminal only)
+  opengate trust all --for 1h|1d|1w|<span> [--critical]  "Her şeye onay": every ask of every agent passes unasked for the span (cap approvals.standingMax; operator terminal or the phone card only); governance and built-in denies never pass; deletes, database writes and deploys only with --critical
+  opengate trust off | status [--json]                   end "Her şeye onay" now (an operator halt ends it too) · show whether it is on, until when, how many calls passed
+  opengate mode [status] [--json]                        the operating mode: normal or incident
+  opengate mode incident [--reason "…"] | mode normal    incident: blanket and trust-all approvals are suspended, remote model calls refused, one Telegram notice (anyone may switch it on); normal: your own terminal only
+  opengate job claim <job> --owner <name> --ttl 10m [--requested-by a] [--approved-by b] [--executed-by c]   lease a job to one worker: taken over only after it expires; prints the nonce and generation for heartbeat/release
+  opengate job heartbeat|release <job> --nonce <n> --generation <g>   extend the lease by its TTL · end it (exit 1 = the lease is no longer yours: stop)
+  opengate job list [--json]                             job leases: owner, state (held / expired / released), who requested, approved and runs it
   opengate secret set <name> [--from-stdin]              store a secret in the OS keychain; value read from stdin, never argv
   opengate secret get <name> [--reveal]                  --reveal prints it (only place a value ever prints); otherwise set/missing
   opengate secret list                                    names only
@@ -6540,6 +6899,7 @@ Usage:
   opengate ack --list                                    what is settled
   opengate continuity [--days 90] [--json]               what session boundaries cost you
   opengate friction [--days 7] [--session id]            what failed, and what you retried
+  opengate immunity [report|refresh|show] [--days 30] [--min 3] [--json]  failure immunity (policy key immunity: shadow|advise): refresh writes the table of exact calls that failed in a row; report compares repeat failures with and without the advisory
   opengate coach [--days N] [--scope s] [--json]         measured, receipted suggestions; promotes nothing
   opengate profile [show] | profile set starter|standard   fewer approval asks for a plain user (starter) or the shipped default (standard)
   opengate rules [show|add|remove] [--lang en|tr] [--dir d]   the short "working rules" block at the TOP of CLAUDE.md / AGENTS.md (overrides conflicting repo rules; marked, removable; a block appended by an older version moves up)
@@ -6594,6 +6954,7 @@ Usage:
   opengate forge [propose [--days 30] [--dry-run] [--draft-with claude] | list | show <id> | accept <id> [--edit file] [--skills-dir d] [--agents f|--no-agents] | reject <id> --because "…" | census]
                                                          skills drafted from repeated evidence (≥3 sessions); only you promote them. 'opengate skills candidates' lists these too (forge:<n>)
   opengate why "<fact>" [--json]                         the receipts a fact came from
+  opengate why <event id> [--json]                       the receipt chain around one event, with ids: request → answer → grant → rule and decision → the call that ran → model call → files
   opengate fact times [--scope dir|--all] [--json]       valid_from/valid_to and recorded_at/recorded_to of every fact
   opengate fact supersede <oldId> <newId> [--because "…"]  retire a duplicate or contradicted fact; receipted, never deletes
   opengate fact correct <id> "<statement>" [--because "…"]   replace a wrong fact; the new one cites the old receipts + the correction
@@ -6615,9 +6976,11 @@ Usage:
   opengate judge conflicts [--provider ollama|jev] [--scope <dir>|--all] [--limit N] [--send] [--json]   can standing facts all be true? measures only
   opengate judge outputs [--provider ollama|jev] [--tools WebFetch,mcp__] [--prefilter] [--limit N] [--days N] [--send] [--json]   is a recorded tool output addressing the agent? measures only
                                                          replay gate receipts; dry run unless --send
+  opengate judge drain [--once]                          ask the shadow judge about queued calls now (the gate starts this by itself; maintain runs it too)
   opengate budget [--session id] [--scope dir]           today's call/spend counters and how close any when-rule is
   opengate redact [file] [--check]                       mask secrets in text; --check lists findings, exits 2 on a credential
   opengate decide "<what>" --because "<why>"             a decision that keeps its reason, receipted like a note
+  opengate brief set <scope> --text "…"|--file <path> | show [<scope>] [--json] | rm <scope>  briefing card: the business context of one project directory (customer, constraints, preferences), at most 200 tokens, told to sessions that start there; set/rm are the operator's (refused for an agent), a secret is refused, every write is receipted
   opengate mcp                                           MCP server over stdio: the agent-facing brain and read tools (docs/reference/mcp-tools.md)
   opengate mcp-proxy --upstream "<cmd …>" --name <n>     stdio MCP proxy: gates tools/call for a third-party server
   opengate init --mcp-proxy <name> [--harness h]         route a registered MCP server through the proxy above
@@ -6634,7 +6997,7 @@ Usage:
   opengate import-bundle <file>                          import a bundle as new local events (see export)
   opengate team init --name <me> | whoami | add <name> --pubkey <file|string> [--role r] | remove <name> | list | roles | push <dir> [--scope d] | pull <dir> | status
                                                          a team without a server: ed25519 identity, receipted roster, signed bundles in a shared folder
-  opengate team hub create|invite|join|sync|watch|transfer|status|revoke|role|policy|ask|pending|approve|deny   team hub: one dumb shared hub (folder/ssh/git/S3), owner-signed policy, team approvals (run team hub alone for the verbs; docs/team.md)
+  opengate team hub create|invite|join|sync|watch|transfer|status|revoke|role|policy|rules|ask|pending|approve|deny   team hub: one dumb shared hub (folder/ssh/git/S3), owner-signed policy, owner-signed Claude/Codex rules (rules publish|show|status|remove), team approvals (run team hub alone for the verbs; docs/team.md)
   opengate devices pair [--hub <hub>] [--name n] [--yes] | join <code> [--hub <hub>] [--name n] [--replace-key] | list
                                                          hubs: folder:<path> · ssh://host/path · http(s)://host:port (hub serve) · git:<url> · s3://bucket/prefix · webdav(s)://host/path
                                                          pair device identities and transfer the E2E sync key once
@@ -6654,6 +7017,9 @@ Usage:
                                                          receipted, redacted JSONL for fine-tuning elsewhere — opengate trains nothing
   opengate dataset stats [--days N] [--scope dir]        candidate row counts per kind, before export
   opengate digest [--hours 24] [--json]                  what happened: sessions, gate, approvals, brain, distill, work — also an MCP tool
+  opengate asks --needless [--days 7] [--json]           asks approved at once or repeated: per rule and per identical call, with a suggested narrow timed allow (never written)
+  opengate morning [--hours 12] [--json] [--send]        last night on one screen: asks and who answered, auto-approvals, failed jobs, spend, needless asks, doctor !!, backup age; --send posts it to Telegram
+  opengate egress report [--days 7] [--json]             where model calls went: per host calls, bytes out/in, attached files (path, size, digest), cost — from receipts, never content
   opengate telegram setup                                connect YOUR bot: token on stdin, message it once, chat id is found and both go to the keychain
   opengate verify                                        check the hash chain
   opengate verify --anchor [<file>|git:<tag>] [--pubkey <file|base64>] [--max-age <30d|12h|90m|2w>]   is an anchored (signed) chain head still in the chain, and is the anchor fresh enough?
@@ -6663,6 +7029,7 @@ Usage:
   opengate scan [path] [--format text|sarif] [--fail-on error|warning|note|none] [--out f] [--rules]   static scan of a repo for agent-risk config (permissions, MCP pins/secrets, yolo flags, .env, workflows); SARIF 2.1.0 for code scanning
   opengate gated start|stop|status                       optional warm decision daemon for gate/hook (opt-in; any doubt falls back to the ordinary path; an ask is never held by it)
   opengate anchor [--file <path>] [--git [tag]]          sign the chain head with this device's key; copy it out (file / git tag / RFC 3161 digest)
+  opengate anchor push [--git <dir-or-url>] [--branch <name>] [--dry-run] [--sign]  signed chain head as one commit on the opengate-anchors branch of a git repo (remembered; verify checks it; never forces; --dry-run pushes nothing)
   opengate backup [--keep 3] [--list] [--rehearse [<file>|latest] [--pubkey <k>] [--allow-unsigned]]  verified, signed ledger copy in ~/.opengate/backups; rehearse proves it restores
   opengate backup --to <hub-url> [--keep 7]               sealed (AES-256-GCM) off-machine copy of ledger + policy on YOUR hub (folder:/ssh:/s3:/webdav:/git:); key: OPENGATE_BACKUP_KEY, else the sync key
   opengate backup verify --from <hub-url> [--id <id>] [--pubkey <k>] [--allow-unsigned]  restore drill (checks the manifest signature first): download, authenticate, sha256, hash chain — writes nothing; backup list --from <hub-url>
@@ -6670,6 +7037,7 @@ Usage:
   opengate restore --from <hub-url> [--id <id>] [--target <home>] [--force] [--pubkey <k>] [--allow-unsigned]  drill (refuses unsigned unless --allow-unsigned, human-only), then restore; refuses a non-empty home without --force (old files are set aside)
   opengate measure compare <before.json> <after.json> [--json]  may two measurement results be compared? deltas only when their stamps match (exit 0/1/2)
   opengate maintain [--vacuum] [--no-mirror] [--retain <days>] [--json]  verify, compact, mirror, and (with --retain) prune derived data
+  opengate ledger size [--json]                          the ledger on disk: file and home sizes, events by type and by age (stored payload bytes), an estimated projection, and what an age-based cold tier would move; read-only (design: docs/decisions/ADR-037-ledger-tiering-external-anchor.md)
   opengate maintain --rekey [--apply]                    re-seal the ledger under OPENGATE_NEW_KEY (current key in OPENGATE_KEY; dry run by default; --apply writes a backup first, then verifies the chain with the new key)
   opengate setup [--yes]                                 the whole install in one guided pass: connect, check, fix, optional features
   opengate tour [--yes]                                  a two-minute walkthrough in a throwaway home: a deny, an ask, receipts, recall; touches nothing of yours (--yes: no pauses)
@@ -6677,16 +7045,21 @@ Usage:
                                                          newest release → verified install into this binary's own prefix, self-test, rollback on failure; --check only reports
   opengate update schedule                               prints (never installs) a cron/systemd/launchd/schtasks line for the update CHECK
   opengate update --check on|off                         update notices (on by default; env OPENGATE_NO_UPDATE_CHECK=1 also silences them)
-  opengate doctor [--json] [--fix]                       is it actually working? runs the hooks; --fix repairs what it safely can
+  opengate doctor [--json] [--fix] [--all]               is it actually working? runs the hooks; --fix repairs what it safely can; failing checks with one shared fix print as one !! line (--all: one line each)
+  opengate status [--json]                               one screen, read-only: gate mode, warm daemon, standing approvals and leases, asks waiting, brain counts, gate latency verdict, last backup
+  opengate uninstall [--dry-run] [--json]                list every hook, MCP server, plugin, skill and proxy entry init registered — changes nothing
+  opengate uninstall --apply                             undo exactly those (each file copied first); the ledger, policy and receipts stay. Operator only, in a terminal
+  opengate verify-harness <claude-code|codex|hermes> [--json] [--days 7] [--live] [--no-probe]  proof the gate is wired into one harness: its registration (read-only), a synthetic allow and a synthetic refusal through the registered command in a throwaway home, and gate receipts from that harness (--live: none = FAIL); exit 0 PASS, 1 FAIL
   opengate schedule [add|remove|run]                     OS-owned timers for opengate subcommands
   opengate panel [--port 4711]                           local read-only panel; click a fact to see its receipts
   opengate panel serve [--port 4714] [--share] [--approve]  web panel (--approve: answer asks from the browser; needs policy approvals.panel, one-time terminal token): overview, War Room, approvals (read-only), memory, fleet, friction, team; --share = TOTP-gated one-time read-only link
   opengate bridge serve|status                           Slack/Discord approval buttons (signed, owner-only; off unless tokens are set)
-  opengate sealed enable|list|run <handle>               sealed resume: re-run exactly the approved call once
+  opengate sealed status|enable|disable|list|run <handle>  sealed resume: re-run exactly the approved call once (on for Hermes by default; enable = every harness, disable = none)
   opengate live [--port 4713] [--presence]               live panel: gated calls as they happen, pending approvals with Approve/Deny (signed, 127.0.0.1)
   opengate serve [--port 4712] [--bind addr] [--public]  HTTP: POST /mcp, GET /api/*; bearer token even on loopback
   opengate handoff --to <agent> --task "…" [--file f]…   hand work to another agent: receipted, git state hashed; agents are held to policy.json "handoff"
   opengate handoff list [--to a] [--open] | ack <id> [--status accepted|done|declined] [--note …]
+  opengate statusline [--json] [--max-age 5] [--no-cache]  one line for a prompt, tmux or Claude Code's status line: gate mode, asks waiting, bulk approvals in force, pace mode if configured; served from a cache, the ledger is read read-only (docs/guides/statusline.md)
   opengate stats                                         totals by tool / agent / day
   opengate path                                          print ledger location
 `;
@@ -6712,6 +7085,10 @@ switch (wantsHelp ? "help" : cmd) {
   case "triage": await cmdTriage(); break;
   case "diagnostics": await cmdDiagnostics(); break;
   case "route": cmdRoute(); break;
+  // The model layer (ADR-036) is loaded only for its own commands: no other command, and never the gate, imports it.
+  case "ask": process.exitCode = await (await import("./models/cli.ts")).cmdAsk(argv.slice(1)); break;
+  case "model": process.exitCode = await (await import("./models/cli.ts")).cmdModel(argv.slice(1)); break;
+  case "mcp-models": await (await import("./models/cli.ts")).cmdMcpModels(); break;
   case "waste": cmdWaste(); break;
   case "import": await cmdImport(); break;
   case "rule": cmdRule(); break;
@@ -6720,13 +7097,18 @@ switch (wantsHelp ? "help" : cmd) {
   case "bridge": await (await import("./panel-web-cmd.ts")).cmdBridge(argv.slice(1)); break;
   case "sealed": (await import("./panel-web-cmd.ts")).cmdSealed(argv.slice(1)); break;
   case "serve": await cmdServe(); break;
-  case "maintain": cmdMaintain(); break;
+  case "maintain": await drainShadowJudge(); cmdMaintain(); break;
+  case "ledger": process.exitCode = (await import("./ledger-size.ts")).cmdLedger(argv.slice(1)); break;
   case "doctor": await cmdDoctor(); break;
+  case "status": await cmdStatus(); break;
+  case "uninstall": cmdUninstall(); break;
+  case "verify-harness": process.exitCode = (await import("./verify-harness.ts")).cmdVerifyHarness(argv.slice(1)); break;
   case "schedule": cmdSchedule(); break;
   case "gate": await cmdGate(); break;
   case "policy": await withPolicyReceipts(() => cmdPolicy()); break;
   case "profile": process.exitCode = await withPolicyReceiptsValue(async () => cmdProfile(argv.slice(1))); break;
   case "rules": process.exitCode = cmdRules(argv.slice(1)); break;
+  case "pace": process.exitCode = await (await import("./pace-cmd.ts")).cmdPace(argv.slice(1), { home: opengateHome(), actor: actorFromEnv(), session: sessionFromEnv(), cwd: process.cwd() }); break;
   case "lease": process.exitCode = await withPolicyReceiptsValue(async () => (await import("./lease-cmd.ts")).cmdLease(argv.slice(1), { actor: actorFromEnv(), session: sessionFromEnv() })); break;
   case "approvers": cmdApprovers(); break;
   case "approvals": await cmdApprovals(); break;
@@ -6748,6 +7130,34 @@ switch (wantsHelp ? "help" : cmd) {
   case "checkpoint": cmdCheckpoint(); break;
   case "permission": await cmdPermission(); break;
   case "approve": cmdApproveDeny("approve"); break;
+  case "grants": cmdGrants(); break;
+  case "revoke": cmdRevoke(); break;
+  case "trust": {
+    // "Her şeye onay" (trust-cmd.ts): `trust all` is the operator's terminal only; `off` only tightens; `status` only reads.
+    const ledger = new Ledger();
+    try { process.exitCode = (await import("./trust-cmd.ts")).cmdTrust(argv.slice(1), { ledger, policy: loadPolicy(), home: opengateHome(), out: (s) => console.log(s), err: (s) => console.error(s) }); } finally { ledger.close(); }
+    break;
+  }
+  case "job": {
+    // Job leases (job-lease.ts): one worker owns one job at a time. An ownership record, not authority — the gate does not read it.
+    const ledger = new Ledger();
+    try {
+      // Only the HOME policy file decides separation of duties; a project file cannot switch it off.
+      const homePolicy = loadPolicyFile(policyPath());
+      process.exitCode = (await import("./job-lease-cmd.ts")).cmdJob(argv.slice(1), { ledger, ...(homePolicy?.approvals ? { policy: { approvals: homePolicy.approvals } } : {}), sessionId: sessionFromEnv() ?? "manual", out: (s) => console.log(s), err: (s) => console.error(s) });
+    } finally { ledger.close(); }
+    break;
+  }
+  case "mode": {
+    // The operating mode (mode.ts): `incident` suspends blanket/trust-all approvals and refuses remote model calls; `normal` is the operator's terminal only.
+    const ledger = new Ledger();
+    try {
+      // A test run never sends: the Telegram settings lookup falls back to the operator's real env files.
+      const notify = process.env.NODE_TEST_CONTEXT ? undefined : async (text: string) => (await import("./lease-notify.ts")).notifyLease(text);
+      process.exitCode = await (await import("./mode-cmd.ts")).cmdMode(argv.slice(1), { ledger, sessionId: sessionFromEnv() ?? "manual", cwd: process.cwd(), ...(notify ? { notify } : {}), out: (s) => console.log(s), err: (s) => console.error(s) });
+    } finally { ledger.close(); }
+    break;
+  }
   case "deny": cmdApproveDeny("deny"); break;
   case "secret": await cmdSecret(); break;
   case "budget": cmdBudget(); break;
@@ -6755,6 +7165,7 @@ switch (wantsHelp ? "help" : cmd) {
   case "skill-value": cmdSkillValue(); break;
   case "forge": await cmdForge(); break;
   case "friction": cmdFriction(); break;
+  case "immunity": await cmdImmunity(); break;
   case "coach": cmdCoach(); break;
   case "continuity": cmdContinuity(); break;
   case "report": cmdReport(); break;
@@ -6779,6 +7190,7 @@ switch (wantsHelp ? "help" : cmd) {
   case "doc": cmdDoc(); break;
   case "redact": await cmdRedact(); break;
   case "decide": cmdDecide(); break;
+  case "brief": process.exitCode = await (await import("./brief-cmd.ts")).cmdBrief(argv.slice(1), { actor: actorFromEnv(), session: sessionFromEnv() }); break;
   case "mcp": await cmdMcp(); break;
   case "mcp-proxy": await cmdMcpProxy(); break;
   case "connect": await withPolicyReceipts(() => cmdConnect()); break;
@@ -6787,11 +7199,77 @@ switch (wantsHelp ? "help" : cmd) {
   case "session-hint": await cmdSessionHint(); break;
   case "export": cmdExport(); break;
   case "import-bundle": await cmdImportBundle(); break;
-  case "team": if (argv[1] === "hub") process.exitCode = await (await import("./team-hub-cli.ts")).runTeamHubCommand(argv.slice(2)); else cmdTeam(); break;
+  case "team": if (argv[1] === "hub") process.exitCode = await (await import("./team-hub-cli.ts")).runTeamHubCommand(argv.slice(2)); else if (argv[1] === "hubs") process.exitCode = await (await import("./team-hubs.ts")).runTeamHubsCommand(argv.slice(2)); else cmdTeam(); break;
   case "devices": await cmdDevices(); break;
   case "sync": await withPolicyReceipts(() => cmdSync()); break;
   case "hub": process.exitCode = await (await import("./sync-hub-serve.ts")).runHubCommand(argv.slice(1)); break;
   case "dataset": cmdDataset(); break;
+  case "egress": {
+    // Read-only: where model calls went and how much, from ModelCall receipts (egress-report.ts). No content exists to show.
+    const raw = flag("days");
+    const days = raw === undefined ? 7 : Number(raw);
+    if (argv[1] !== "report" || !Number.isFinite(days) || days < 1) {
+      console.error("Usage: opengate egress report [--days 7] [--json]   (hosts, calls, bytes, files and cost of model calls, from receipts; never content)");
+      process.exitCode = 2;
+      break;
+    }
+    const { egressReport, renderEgress } = await import("./egress-report.ts");
+    const ledger = new Ledger();
+    try {
+      const r = egressReport(ledger, { days });
+      console.log(has("json") ? JSON.stringify(r, null, 2) : renderEgress(r));
+    } finally { ledger.close(); }
+    break;
+  }
+  case "asks": {
+    // Read-only: which approved asks were answered at once or were repeats (needless-asks.ts). Suggests; writes nothing.
+    const num = (name: string, fallback: number): number | null => { const v = flag(name); if (v === undefined) return fallback; const n = Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+    const days = num("days", 7), quick = num("quick", 10), limit = num("limit", 10);
+    if (!has("needless") || days === null || quick === null || limit === null) {
+      console.error("Usage: opengate asks --needless [--days 7] [--quick 10] [--limit 10] [--json]   (approved within --quick seconds, or a repeat of an approved call; suggests a narrow timed allow, writes nothing)");
+      process.exitCode = 2;
+      break;
+    }
+    const { needlessAsks, renderNeedless } = await import("./needless-asks.ts");
+    const ledger = new Ledger();
+    try {
+      const r = needlessAsks(ledger, { days, quickSeconds: quick, limit });
+      console.log(has("json") ? JSON.stringify(r, null, 2) : renderNeedless(r));
+    } finally { ledger.close(); }
+    break;
+  }
+  case "morning": {
+    // One screen from the ledger (morning.ts). Read-only unless --send, which posts the same text to the approval Telegram chats.
+    const hoursRaw = flag("hours");
+    const hours = hoursRaw === undefined ? 12 : Number(hoursRaw);
+    if (!Number.isFinite(hours) || hours < 1) {
+      console.error("Usage: opengate morning [--hours 12] [--json] [--no-doctor] [--send]   (--send posts the text to your approval Telegram chats; without it nothing leaves this machine)");
+      process.exitCode = 2;
+      break;
+    }
+    // A test run never sends: the settings lookup falls back to the operator's real env files.
+    if (has("send") && process.env.NODE_TEST_CONTEXT) { console.error("opengate morning --send: refused inside a test run — nothing was sent"); process.exitCode = 2; break; }
+    const { morning, renderMorning } = await import("./morning.ts");
+    let checks: Check[] | null = null;
+    if (!has("no-doctor")) { try { checks = await doctorChecks({ offline: true }); } catch { checks = null; } }
+    const ledger = new Ledger();
+    try {
+      // The pace line from the snapshots on file (pace-cmd.ts): read-only, absent while pace is off.
+      let pace: string | null = null;
+      try { const line = (await import("./pace-cmd.ts")).paceStatusLine(opengateHome()); pace = line === "pace: off" ? null : line.replace(/^pace: /, ""); } catch { pace = null; }
+      const m = morning(ledger, { hours, checks, backupDir: join(opengateHome(), "backups"), pace });
+      const text = renderMorning(m);
+      console.log(has("json") ? JSON.stringify(m, null, 2) : text);
+      if (has("send")) {
+        const { notifyLease } = await import("./lease-notify.ts");
+        const r = await notifyLease(text);
+        try { ledger.append({ agent: "opengate", sessionId: sessionFromEnv() ?? "manual", eventType: "MorningSent", payload: { hours: m.hours, chats: r.sent, detail: redact(r.detail).slice(0, 120) } }); } catch { /* the message went (or did not); its receipt could not be written */ }
+        console.error(r.sent ? `Sent to ${r.sent} Telegram chat(s).` : `Not sent: ${r.detail}`);
+        if (!r.sent) process.exitCode = 1;
+      }
+    } finally { ledger.close(); }
+    break;
+  }
   case "digest": {
     const ledger = new Ledger();
     try {
@@ -6825,6 +7303,7 @@ switch (wantsHelp ? "help" : cmd) {
   case "backup": await cmdBackup(); break;
   case "restore": await cmdRestore(); break;
   case "measure": cmdMeasure(); break;
+  case "statusline": process.exitCode = await (await import("./statusline.ts")).cmdStatusline(argv.slice(1)); break; // cli.ts answers it first, without loading this file
   case "stats": cmdStats(); break;
   case "path": console.log(defaultDbPath()); break;
   case "help": case "--help": case "-h": console.log(HELP); break;

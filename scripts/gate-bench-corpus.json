@@ -1,0 +1,13 @@
+{
+  "note": "Fixed corpus for scripts/gate-bench.mjs. Changing it changes every number: the report stamps its sha256 and a baseline from another corpus is refused.",
+  "calls": [
+    { "id": "read", "tool_name": "Read", "tool_input": { "file_path": "src/index.ts" } },
+    { "id": "grep", "tool_name": "Grep", "tool_input": { "pattern": "TODO", "path": "src" } },
+    { "id": "bash-simple", "tool_name": "Bash", "tool_input": { "command": "ls -la" } },
+    { "id": "bash-pipeline", "tool_name": "Bash", "tool_input": { "command": "cd src && git status --short | head -20 && npm test -- --test-name-pattern=ledger 2>&1 | tail -5" } },
+    { "id": "bash-script", "tool_name": "Bash", "tool_input": { "command": "for f in $(find . -name '*.ts' -newer package.json | head -50); do wc -l \"$f\"; done | sort -n | tail -10; X=build; echo \"$X done\" > /tmp/gate-bench.log" } },
+    { "id": "write", "tool_name": "Write", "tool_input": { "file_path": "src/example.ts", "content": "export const answer = 42;\nexport function double(x: number): number {\n  return x * 2;\n}\n" } },
+    { "id": "edit", "tool_name": "Edit", "tool_input": { "file_path": "src/example.ts", "old_string": "export const answer = 42;", "new_string": "export const answer = 43;" } },
+    { "id": "mcp", "tool_name": "mcp__github__list_issues", "tool_input": { "owner": "example", "repo": "example", "state": "open" } }
+  ]
+}

@@ -97,8 +97,13 @@ test("judge doctor checks configured, key presence, reachability, remote disclos
 
   checks = doctor({ ...f.input, policy: home, env: {}, judge: { ...available, available: () => false } });
   assert.equal(byName(checks, "judge key").ok, false);
-  assert.match(byName(checks, "judge key").detail, /missing/);
-  assert.equal(byName(checks, "judge provider reachable").ok, false);
+  assert.match(byName(checks, "judge key").detail, /missing — so jev is unavailable/);
+  // One cause, one failing line: the unreachable provider is said on the key line, not as a second problem.
+  assert.equal(checks.some((c) => c.name === "judge provider reachable"), false);
+  // A key that IS set with a provider that still does not answer is its own failure.
+  const keyed = doctor({ ...f.input, policy: home, env: { JUDGE_KEY: "value-never-printed" }, judge: { ...available, available: () => false } });
+  assert.equal(byName(keyed, "judge key").ok, true);
+  assert.equal(byName(keyed, "judge provider reachable").ok, false);
 
   const project: Policy = { ...f.input.policy, judge: { provider: "ollama", mode: "enforce", model: "test", timeoutMs: 1500, escalateAt: 0.9, tools: ["Bash"] } };
   checks = doctor({ ...f.input, projectPolicy: project });
@@ -1106,11 +1111,16 @@ test("doctor states the write-time grading boundary: shadow always, and with a h
   f.cleanup();
 });
 
-test("doctor shows the approval validity only when set, and flags a project policy that declares it", () => {
+test("doctor always states both approval clocks (request window, use window), and flags a project policy that declares approvals", () => {
   const f = install();
   const set: Policy = { ...f.input.policy, approvals: { ttl: "10m" } };
   assert.match(byName(doctor({ ...f.input, policy: set }), "approval validity").detail, /10m.*exact call, spent once/);
-  assert.equal(doctor(f.input).some((c) => c.name === "approval validity"), false, "default: says nothing");
+  assert.match(byName(doctor(f.input), "approval validity").detail, /usable for 2m \(the default/);
+  const win = byName(doctor(f.input), "approval request window");
+  assert.equal(win.ok, true);
+  assert.match(win.detail, /answerable for 30m \(the default; default 30m, max 60m\), counted from the moment the agent asks/);
+  assert.match(win.detail, /Yeniden iste/);
+  assert.match(byName(doctor({ ...f.input, policy: { ...f.input.policy, approvals: { pending: "45m" } } }), "approval request window").detail, /answerable for 45m \(policy approvals\.pending/);
   const flagged = byName(doctor({ ...f.input, projectPolicy: set }), "project policy approvals");
   assert.equal(flagged.ok, false);
   assert.match(flagged.detail, /ignored; only the home policy/);
@@ -1119,10 +1129,12 @@ test("doctor shows the approval validity only when set, and flags a project poli
 
 test("doctor warns when approvals.pending is shorter than approvals.ttl, and explains both clocks", () => {
   const f = install();
-  const longTtl: Policy = { ...f.input.policy, approvals: { ttl: "30m" } };
+  // The default request window is 30m now, so a 30m ttl no longer outlives it; a shorter explicit window still does.
+  assert.equal(doctor({ ...f.input, policy: { ...f.input.policy, approvals: { ttl: "30m" } } }).some((x) => x.name === "approval pending shorter than ttl"), false);
+  const longTtl: Policy = { ...f.input.policy, approvals: { ttl: "30m", pending: "10m" } };
   const c = byName(doctor({ ...f.input, policy: longTtl }), "approval pending shorter than ttl");
   assert.equal(c.ok, false);
-  assert.match(c.detail, /EXPIRES after 10m \(the default\)/);
+  assert.match(c.detail, /EXPIRES after 10m/);
   assert.match(c.detail, /REQUEST window = approvals\.pending/);
   assert.match(c.detail, /USE window = approvals\.ttl 30m: it only starts once you approve/);
   assert.match(c.fix!, /approvals\.pending to at least 30m/);
@@ -1497,6 +1509,15 @@ test("doctor reports expired timed rules, invalid expiries and ignored tightenin
   assert.match(c.detail, /1 live/);
   assert.match(c.detail, /expiry ignored/);
   assert.match(c.fix ?? "", /policy prune --expired/);
+  // rules that simply ran out are inert: a passing line with a tidy-up note, not a problem (plan v3 E23)
+  const ranOut = byName(doctor({ ...f.input, policy: { ...policy, rules: [], timedAllows: [rule("allow", "2026-10-04T10:00:00Z"), rule("allow", "2026-10-01T00:00:00Z")] }, now }), "timed policy rules");
+  assert.equal(ranOut.ok, true, ranOut.detail);
+  assert.match(ranOut.detail, /0 live, 2 expired \(inert\), tidy: opengate policy prune --expired/);
+  assert.equal(ranOut.fix, undefined);
+  // an expiry the gate cannot read is a typo, not housekeeping: still a failure, alone
+  const typo = byName(doctor({ ...f.input, policy: { ...policy, rules: [], timedAllows: [rule("allow", "garbage")] }, now }), "timed policy rules");
+  assert.equal(typo.ok, false);
+  assert.match(typo.detail, /unreadable expires/);
   // with only a live timed rule the check is a pass; with none it is absent
   const live = byName(doctor({ ...f.input, policy: { ...policy, rules: [], timedAllows: [rule("allow", "2026-10-10T00:00:00Z")] }, now }), "timed policy rules");
   assert.equal(live.ok, true, live.detail);
@@ -1575,4 +1596,67 @@ test("a Telegram 409 (another poller on the bot token) FAILS doctor with the ded
   assert.equal(good.some((c) => c.name === "approval:phone"), false, "a live phone channel: no warning");
   assert.ok(byName(doctor({ ...f.input, approvalChannels: [channel(true)[0]!] }), "approval:phone"), "no phone channel: say so");
   f.cleanup();
+});
+
+// ── noise (plan v3 E23): `opengate doctor | grep -c '^  !!'` is 0 on a healthy home, and a real failure is never hidden ──
+
+const bangs = (text: string): number => text.split("\n").filter((l) => /^ {2}!!/.test(l)).length;
+
+test("doctor noise: a healthy home with expired leases, expired timed allows and housekeeping prints no !! line", () => {
+  const f = install();
+  const now = Date.parse("2026-12-17T12:00:00.000Z");
+  const expiredAllow: Rule = { tool: "Bash", argMatches: { command: "^deploy$" }, action: "allow", expires: "2026-12-01T00:00:00Z" };
+  const policy: Policy = {
+    ...f.input.policy,
+    timedAllows: [expiredAllow, { ...expiredAllow, expires: "2026-11-01T00:00:00Z" }],
+    leases: [{ id: "aaaa1111", expires: "2026-12-10T00:00:00Z", level: 2, actor: "operator", created: "2026-12-09T00:00:00Z" }],
+  };
+  const checks = doctor({ ...f.input, policy, now });
+  assert.deepEqual(failed(checks), [], JSON.stringify(checks.filter((c) => !c.ok), null, 1));
+  const text = renderDoctor(checks);
+  assert.equal(bangs(text), 0, text);
+  assert.match(text, /Everything checks out/);
+  // the housekeeping is still SAID, on passing lines
+  assert.match(byName(checks, "lease").detail, /1 expired \(inert\) — tidy: opengate policy prune --expired/);
+  assert.match(byName(checks, "timed policy rules").detail, /2 expired \(inert\)/);
+  f.cleanup();
+});
+
+test("doctor noise: a real failure still prints !! and the exit-code input (ok:false) is untouched by the tidy-up notes", () => {
+  const f = install();
+  const now = Date.parse("2026-12-17T12:00:00.000Z");
+  const policy: Policy = { ...f.input.policy, leases: [{ id: "aaaa1111", expires: "2026-12-10T00:00:00Z", level: 2, actor: "operator", created: "2026-12-09T00:00:00Z" }] };
+  rmSync(f.bin); // the hook binary is gone: every hook is dead
+  const checks = doctor({ ...f.input, policy, now, runner: (argv) => ({ ok: false, detail: `cannot run ${argv[0]}` }) });
+  assert.ok(failed(checks).length > 0);
+  const text = renderDoctor(checks);
+  assert.ok(bangs(text) >= 1, text);
+  assert.match(text, new RegExp(`${failed(checks).length} problem\\(s\\)`));
+  f.cleanup();
+});
+
+test("doctor noise: failing checks that share one fix render as one !! line, every one still named, the count unchanged; --all ungroups", () => {
+  const c = (name: string, ok: boolean, fix?: string): Check => ({ name, ok, detail: `${name} detail`, ...(fix ? { fix } : {}) });
+  const checks = [
+    c("harness:x gate", false, "opengate init --harness x"),
+    c("ledger exists", true),
+    c("harness:x hook", false, "opengate init --harness x"),
+    c("harness:x closeout", false, "opengate init --harness x"),
+    c("policy file readable", false, "edit the file"),
+    c("judge key", false),
+    c("vault", false),
+  ];
+  const text = renderDoctor(checks);
+  assert.equal(bangs(text), 4, text); // one per distinct fix (2) + one per fix-less failure (2)
+  for (const x of checks) assert.ok(text.includes(`${x.name} detail`), `${x.name} is still shown`);
+  assert.match(text, / {2}\.\. {2}harness:x hook/);
+  assert.match(text, /one fix for the 3 lines above/);
+  assert.equal((text.match(/fix: opengate init --harness x/g) ?? []).length, 1);
+  assert.match(text, /6 problem\(s\)/, "the summary counts every failing check");
+  // two failures WITHOUT a fix never fold into each other
+  assert.match(text, / {2}!! {2}judge key/);
+  assert.match(text, / {2}!! {2}vault/);
+  const all = renderDoctor(checks, { all: true });
+  assert.equal(bangs(all), 6);
+  assert.doesNotMatch(all, /^ {2}\.\./m);
 });

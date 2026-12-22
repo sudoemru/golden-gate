@@ -349,7 +349,7 @@ await runWorkflow({ ledger, store: new WorkflowStore(ledger), reports: new Repor
   policy: { version: 1, default: "allow", rules: [], lanes: { codex: ["codex"] } },
   home: ${JSON.stringify(f.dir)}, reportsHome: ${JSON.stringify(f.dir)}, cwd: ${JSON.stringify(f.dir)} }, ${wf.id});
 `);
-  const proc = spawn(process.execPath, [child], { env: { ...envWith(bin, { OG_SLOW_STEP: "2" }), OPENGATE_HOME: f.dir }, stdio: "ignore" });
+  const proc = spawn(process.execPath, [child], { env: { ...envWith(bin, { OG_SLOW_STEP: "2" }), OPENGATE_HOME: f.dir, OPENGATE_STEP_LEASE_TTL_MS: "1500" }, stdio: "ignore" });
   const pidFile = join(markers, "pid-2");
   for (let i = 0; i < 200 && !existsSync(pidFile); i++) await sleep(50);
   assert.ok(existsSync(pidFile), "step 2 never started in the child run");

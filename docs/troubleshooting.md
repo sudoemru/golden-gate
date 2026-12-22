@@ -7,7 +7,7 @@ Start with `opengate doctor`. It runs the hooks, so a green line means the thing
 That is an `ask` with nobody to answer it in the dialog, usually because the host is in `auto` or `bypassPermissions` mode, or the agent is Hermes. Two rules decide what happens next:
 
 - **The identical-call rule.** Approving lets one identical call pass, once. The agent must retry the exact same command. A different flag, a different path, a reformatted command or a prefix such as `opengate search …;` in front of it is a new ask with a new id. The same command from another directory is too.
-- **The two-minute window.** The retry has to arrive within about two minutes of the approval. After that the approval has expired and the call asks again. An ask nobody answered for 10 minutes expires the same way: the identical retry gets a fresh id.
+- **The two-minute window.** The retry has to arrive within about two minutes of the approval. After that the approval has expired and the call asks again. An ask nobody answered for 30 minutes (`approvals.pending`) expires the same way: the identical retry gets a fresh id.
 
 In Claude Code's `auto` or `bypassPermissions` mode the block message carries a four-digit code: reply `onay <code>` in that same session, and one identical retry is allowed, once. From a terminal you can approve with `opengate approve <id>`, or watch and answer with `opengate approvals --watch`. If nobody answers, the call stays denied. That is the design.
 

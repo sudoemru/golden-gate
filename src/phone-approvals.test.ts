@@ -240,10 +240,10 @@ test("an expired request's button is refused and its keyboard stripped", async (
 // ── deferred window ──────────────────────────────────────────────────────────
 
 test("deferred windows are configurable, clamped, and fall back to the defaults on nonsense", () => {
-  assert.deepEqual(deferredWindows({}), { pendingMs: 600_000, useMs: 120_000 });
+  assert.deepEqual(deferredWindows({}), { pendingMs: 1_800_000, useMs: 120_000 });
   assert.deepEqual(deferredWindows({ OPENGATE_DEFERRED_PENDING_S: "1800", OPENGATE_DEFERRED_USE_S: "300" }), { pendingMs: 1_800_000, useMs: 300_000 });
-  assert.deepEqual(deferredWindows({ OPENGATE_DEFERRED_PENDING_S: "5", OPENGATE_DEFERRED_USE_S: "999999" }), { pendingMs: 600_000, useMs: 120_000 });
-  assert.deepEqual(deferredWindows({ OPENGATE_DEFERRED_PENDING_S: "abc" }), { pendingMs: 600_000, useMs: 120_000 });
+  assert.deepEqual(deferredWindows({ OPENGATE_DEFERRED_PENDING_S: "5", OPENGATE_DEFERRED_USE_S: "999999" }), { pendingMs: 1_800_000, useMs: 120_000 });
+  assert.deepEqual(deferredWindows({ OPENGATE_DEFERRED_PENDING_S: "abc" }), { pendingMs: 1_800_000, useMs: 120_000 });
   assert.equal(deferredWaitMs({}), 0);
   assert.equal(deferredWaitMs({ OPENGATE_DEFERRED_WAIT_S: "20" }), 20_000);
   assert.equal(deferredWaitMs({ OPENGATE_DEFERRED_WAIT_S: "9999" }), 60_000);
@@ -309,7 +309,7 @@ test("expiry kills the link; unknown and malformed tokens look identical to an e
   const w = webFx();
   try {
     const wrong = await w.post({ d: "approve", h: w.h }, "0".repeat(32));
-    w.tick(11 * 60_000);
+    w.tick(31 * 60_000);
     const expired = await w.get();
     assert.equal(expired.status, 404);
     assert.equal(expired.body, wrong.body, "no oracle");

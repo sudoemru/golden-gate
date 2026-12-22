@@ -25,7 +25,7 @@ import { searchHybrid } from "./search-semantic.ts";
 import { compileContextFor } from "./handoff.ts";
 import { compileTaskContext, recordTaskContextRun } from "./context-task.ts";
 import { factSimilarity } from "./context-semantic.ts";
-import { TaskStore, renderTasks } from "./tasks.ts";
+import { TaskStore, renderTasks, todoCountLine } from "./tasks.ts";
 import { GoalStore, renderGoals } from "./goals.ts";
 import { ReportStore } from "./reports.ts";
 import { deviceOrigins, markDevices } from "./sync-search.ts";
@@ -381,7 +381,11 @@ function handleLegacy(msg: Req, store: MemoryStore, ledger: Ledger, env: NodeJS.
             text = renderGoals(new GoalStore(ledger).list(undefined, stringArg(args, "scope")));
             break;
           case "todos":
-            text = renderTasks(new TaskStore(ledger).open(undefined, stringArg(args, "scope") ?? process.cwd()));
+            {
+              const tasks = new TaskStore(ledger), scope = stringArg(args, "scope") ?? process.cwd();
+              const open = tasks.open(undefined, scope);
+              text = `${renderTasks(open)}\n\n${todoCountLine(tasks, scope, open.length)}`;
+            }
             break;
           case "history": {
             const target = stringArg(args, "target", true)!;

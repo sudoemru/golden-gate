@@ -155,6 +155,34 @@ export class KnownValueScanner {
 const SECRETISH_ENV = /KEY|TOKEN|PASS|SECRET/i;
 
 /**
+ * The secrets the RECORDER can know without asking anyone: the values of this process's environment variables whose
+ * name says credential (`*KEY*`, `*TOKEN*`, `*PASS*`, `*SECRET*`). The recorder runs once per tool call, so it does
+ * not open the keychain (one process or one scrypt per entry; the MCP proxy, which lives for a session, does:
+ * `knownSecretValues`). What an agent's shell can print by accident (`env`, `printenv`, a debug dump) is exactly this
+ * environment.
+ *
+ * A value is taken only when it reads like one opaque token: no blank, not a file path, not a URL. A long value is
+ * indexed by every 8-character window (see above), so a path or a URL would mask ordinary words; from a URL the
+ * password of its `user:password@` part is taken instead. Values under 8 characters are dropped by the scanner.
+ */
+/** Variable names that say credential, by word (`DB_PASSWORD`, `PGPASSWORD`, `GH_TOKEN`, `MYSQL_PWD`), not by substring (`KEYBOARD_LAYOUT`, `COMPASS_HOME`, `TOKENIZERS_PARALLELISM`, `OLDPWD`). */
+const SENSITIVE_ENV = new RegExp(["(?:PASSWORD|PASSWD|PASSPHRASE|TOKEN|SECRET)S?(?:$|_)", "(?:^|_)(?:KEY|PASS)(?:$|_)", "_PWD$"].join("|"), "i");
+
+export function envSecretValues(env: Record<string, string | undefined>): string[] {
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(env)) {
+    if (!v || !SENSITIVE_ENV.test(k)) continue;
+    const url = /:\/\/[^:@/\s]*:([^@/\s]+)@/.exec(v);
+    if (url) { out.push(url[1]!); continue; }
+    if (/\s/.test(v) || v.includes("://")) continue;
+    if (/^(?:[~.]?\/|[A-Za-z]:\\)/.test(v) || /^[\w.-]+(?:\/[\w.-]+)+\.\w{1,5}$/.test(v)) continue; // a path to a key file is not the key
+    out.push(v);
+    if (out.length >= MAX_SECRETS) break;
+  }
+  return out;
+}
+
+/**
  * The values Golden Gate holds: every keychain entry in the names-only index (capped), the
  * policy's judge/rerank/fact-grade key references, and the environment values of Golden Gate's
  * own credential variables. Resolved in memory; the caller hands them straight to a scanner.

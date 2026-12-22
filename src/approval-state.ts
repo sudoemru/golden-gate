@@ -8,6 +8,7 @@
  * it has no `ApprovalDecision` and has not expired.
  */
 import type { Ledger } from "./ledger.ts";
+import { approvalDuties } from "./duties.ts";
 import { redact } from "./redact.ts";
 import { commandHash, eqHash, linkHash } from "./approval-sign.ts";
 
@@ -21,6 +22,10 @@ export type ApprovalRecord = {
   cmdHash: string; linkHash?: string;
   /** A teammate's ask mirrored into this ledger (team-bridge.ts): answering it signs a team approval with this device's key. */
   team?: boolean;
+  /** The named team hub a mirrored team ask came from (absent: the default hub, or not a team ask). */
+  hub?: string;
+  /** The gate-recorded fingerprint of the call (standing.ts): present when 1 gün / 7 gün can be offered for this ask. */
+  standing?: boolean;
 };
 
 export type Row = { id: number; ts: string; event_type: string; payload: string | null };
@@ -57,6 +62,8 @@ export function foldApprovals(rows: readonly Row[], now: number): ApprovalRecord
       cmdHash: typeof p.cmdHash === "string" ? p.cmdHash : commandHash(toolName, summary),
       ...(typeof p.linkHash === "string" ? { linkHash: p.linkHash } : {}),
       ...(p.team === true ? { team: true } : {}),
+      ...(typeof p.hub === "string" && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(p.hub) ? { hub: p.hub } : {}),
+      ...(p.standing && typeof p.standing === "object" ? { standing: true } : {}),
     });
   }
   return asked.filter((a) => !decided.has(a.nonce) && a.expiresAt > now);
@@ -87,7 +94,7 @@ export type Decided = { ok: true } | { ok: false; message: string };
 export function recordDecision(ledger: Ledger, nonce: string, decision: "approve" | "deny", via: string, now = Date.now()): Decided {
   const rec = findLive(ledger, nonce, now);
   if (!rec) return { ok: false, message: "no longer waiting" };
-  ledger.append({ agent: "opengate", sessionId: `${via}-approval`, eventType: "ApprovalDecision", payload: { nonce, decision, via } });
+  ledger.append({ agent: "opengate", sessionId: `${via}-approval`, eventType: "ApprovalDecision", payload: { nonce, decision, via, ...approvalDuties(ledger, nonce, via) } });
   return { ok: true };
 }
 

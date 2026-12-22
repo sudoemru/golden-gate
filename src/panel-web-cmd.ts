@@ -13,7 +13,7 @@ import { totpConfigured } from "./totp.ts";
 import { PanelBindError, WEB_DEFAULT_PORT, serveWebPanel } from "./panel-web.ts";
 import { BRIDGE_DEFAULT_PORT, serveBridge } from "./bridge-serve.ts";
 import { bridgeConfig } from "./bridge-core.ts";
-import { listReady, redeem, resumeEnabled, setResumeEnabled, sweepSeals } from "./sealed-resume.ts";
+import { listReady, redeem, resumeSettingLine, setResumeEnabled, sweepSeals } from "./sealed-resume.ts";
 import { deferredWindows } from "./deferred-approval.ts";
 import { HERMES_TOOLS } from "./adapters.ts";
 import { redact } from "./redact.ts";
@@ -135,12 +135,12 @@ export function cmdSealed(args: string[]): void {
   if (sub === "enable" || sub === "disable") {
     setResumeEnabled(home, sub === "enable");
     console.log(sub === "enable"
-      ? "Sealed resume is ON. From now on, each Hermes ask — and each Claude Code (auto/bypass) or Codex ask that ends in a deny — stores its exact call encrypted under ~/.opengate/resume/ (0600, removed after 2 h or on use). List and redeem with `opengate sealed list` / `opengate sealed run <handle>`."
-      : "Sealed resume is OFF. New asks store nothing; existing seals expire on their own.");
+      ? "Sealed resume is ON for every harness. Each Hermes ask — and each Claude Code (auto/bypass) or Codex ask that ends in a deny — stores its exact call encrypted under ~/.opengate/resume/ (0600, removed after 2 h or on use). List and redeem with `opengate sealed list` / `opengate sealed run <handle>`."
+      : "Sealed resume is OFF for every harness, Hermes included (it is on for Hermes by default). New asks store nothing, so the phone has no \"Onayla ve çalıştır\" and a re-asked request cannot be run from it; existing seals expire on their own. `opengate sealed enable` turns it back on.");
     return;
   }
   if (sub === "status") {
-    console.log(`sealed resume: ${resumeEnabled(home) ? "on" : "off"} (TOTP ${totpConfigured(home) ? "set" : "not set"})`);
+    console.log(`sealed resume: ${resumeSettingLine(home)} (TOTP ${totpConfigured(home) ? "set" : "not set"})`);
     return;
   }
   const ledger = new Ledger();

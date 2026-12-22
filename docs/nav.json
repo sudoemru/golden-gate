@@ -98,6 +98,14 @@
           "title": "Policy packs"
         },
         {
+          "path": "guides/briefing-cards.md",
+          "title": "Briefing cards"
+          },
+          {
+          "path": "guides/db-safety.md",
+          "title": "Database safety belt"
+        },
+        {
           "path": "guides/backup.md",
           "title": "Back up and restore"
         },
@@ -108,6 +116,14 @@
         {
           "path": "guides/scan-in-ci.md",
           "title": "Scan in CI"
+        },
+        {
+          "path": "guides/local-models.md",
+          "title": "Ask a local model"
+        },
+        {
+          "path": "guides/remote-models.md",
+          "title": "Ask a remote model"
         }
       ]
     },
@@ -171,6 +187,10 @@
         {
           "path": "threat-model.md",
           "title": "Threat model (Turkish)"
+        },
+        {
+          "path": "decisions/ADR-036-model-layer.md",
+          "title": "ADR-036: model layer (Turkish)"
         },
         {
           "path": "harness-matrix.md",

@@ -8,7 +8,8 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { Ledger, opengateHome, type EventInput } from "./ledger.ts";
-import { parseClaudeHook, parseCopilotHook, parseAntigravityHook } from "./hook.ts";
+import { OUTPUT_FIELDS, parseClaudeHook, parseCopilotHook, parseAntigravityHook, redactOutput, withoutOutput, type OutputFindings } from "./hook.ts";
+import { KnownValueScanner, envSecretValues } from "./taint.ts";
 import { AGENT_NAME, bindHarnessIdentity } from "./agents.ts";
 import { redact } from "./redact.ts";
 import { DISTILL_MARKER } from "./distill-marker.ts";
@@ -35,7 +36,10 @@ export function logError(err: unknown): void {
 }
 
 /** Recording must never break the operator's agent session: exit 0 always. */
-export async function cmdHook(argv: string[], rawIn?: string): Promise<void> {
+export async function cmdHook(argv: string[], rawIn?: string, opts: { startedAt?: number } = {}): Promise<void> {
+  // The instant the agent started waiting for this hook, on performance.now()'s scale: process start (0) on the cold
+  // path, the request's arrival in the warm daemon. The prompt hint's hard budget (K11) is counted from here.
+  const startedAt = opts.startedAt ?? performance.now();
   const flag = (name: string): string | undefined => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
   const has = (name: string): boolean => argv.includes(`--${name}`);
   // Distillation runs `claude -p`, which is itself a Claude Code session with
@@ -62,6 +66,7 @@ export async function cmdHook(argv: string[], rawIn?: string): Promise<void> {
       return;
     }
     const ledger = new Ledger();
+    const found: { value: OutputFindings | null } = { value: null };
     // An opted-out project (norecord.ts) leaves a contentless row and nothing
     // derived from its content: no output screening, no prompt hint.
     if (recordingOff(event.cwd)) {
@@ -70,11 +75,13 @@ export async function cmdHook(argv: string[], rawIn?: string): Promise<void> {
       ledger.close();
       return;
     }
-    const stored = ledger.append(event);
+    const stored = ledger.append(scanOutput(event, found));
     await approveSessionPrompt(ledger, event, harness);
+    // The screens below read the output as it came: the event object, not the stored row.
     flagAddressedOutput(ledger, event, stored.id);
     markUntrusted(ledger, event, stored.id);
-    if (has("hint")) { await hintOnPrompt(ledger, event, stored.id); await routeOnPrompt(ledger, event, stored.id); }
+    noteSecretInOutput(ledger, event, stored.id, found);
+    if (has("hint")) { await hintOnPrompt(ledger, event, stored.id, startedAt); await routeOnPrompt(ledger, event, stored.id); }
     ledger.close();
   } catch (err) {
     logError(err);
@@ -123,17 +130,32 @@ async function approveSessionPrompt(ledger: Ledger, event: EventInput, harness: 
  * big it claimed to be, so "did the agent then recall?" can be counted per
  * session. Fail-open like everything else here.
  */
-async function hintOnPrompt(ledger: Ledger, event: EventInput, storedId: number): Promise<void> {
+async function hintOnPrompt(ledger: Ledger, event: EventInput, storedId: number, startedAt: number): Promise<void> {
+  // K11: a hint that is not ready inside the budget is dropped, with a receipt saying where the time ran out. The clock
+  // is looked at between stages and every 256 facts (one SQLite statement cannot be interrupted), so the overshoot is
+  // one such step. OPENGATE_HINT_BUDGET_MS can only shorten it.
+  const asked = Number(process.env.OPENGATE_HINT_BUDGET_MS);
+  const budgetMs = Number.isFinite(asked) && asked > 0 ? Math.min(asked, HINT_BUDGET_DEFAULT_MS) : HINT_BUDGET_DEFAULT_MS;
+  const expired = (): boolean => performance.now() - startedAt > budgetMs;
   try {
     if (event.eventType !== "UserPromptSubmit") return;
     const prompt = (event.payload as { prompt?: unknown } | undefined)?.prompt;
     if (typeof prompt !== "string") return;
-    const [{ MemoryStore }, { promptHint, promptFacts }, { recallReceipt }] = await Promise.all([import("./memory.ts"), import("./prompt-hint.ts"), import("./recall.ts")]);
+    if (expired()) { hintBudgetReceipt(ledger, event, storedId, budgetMs, startedAt, "before the hint"); return; }
+    const [{ MemoryStore }, { promptHint, promptFacts, HintBudgetExceeded }, { recallReceipt }] = await Promise.all([import("./memory.ts"), import("./prompt-hint.ts"), import("./recall.ts")]);
     const store = new MemoryStore(ledger);
     // Facts mode is the default since 24.09 (measurement.md 5.49); OPENGATE_HINT=pointer keeps the old one line.
     if (process.env.OPENGATE_HINT !== "pointer") {
-      const sources = store.current().flatMap((m) => m.sourceEventIds);
-      const found = promptFacts(store, prompt, { events: [...ledger.writeEvents(), ...ledger.getMany(sources)], cwd: event.cwd ?? undefined });
+      // Staleness is looked up for the candidate facts only (prompt-hint.ts StalenessSource). Reading every write event and
+      // every receipt any fact cites, up front, was ~1.7 s of this hook on a 9,340-fact brain (measurement.md §5.97).
+      let found: ReturnType<typeof promptFacts>;
+      try {
+        found = promptFacts(store, prompt, { staleness: ledger, cwd: event.cwd ?? undefined, expired });
+      } catch (err) {
+        if (!(err instanceof HintBudgetExceeded)) throw err;
+        hintBudgetReceipt(ledger, event, storedId, budgetMs, startedAt, err.stage);
+        return;
+      }
       if (!found) return;
       sink.write(`${found.text}\n`);
       ledger.append({
@@ -153,6 +175,21 @@ async function hintOnPrompt(ledger: Ledger, event: EventInput, storedId: number)
     ledger.append({
       agent: event.agent, sessionId: event.sessionId, eventType: "PromptHint", cwd: event.cwd ?? null,
       payload: { prompt: storedId, facts: hint.facts, terms: hint.terms },
+    });
+  } catch (err) {
+    logError(err);
+  }
+}
+
+/** Mirrors prompt-hint.ts HINT_BUDGET_MS without loading that module on every hook run. */
+const HINT_BUDGET_DEFAULT_MS = 800;
+
+/** The hint was dropped for time: countable (`hint --usage`, latency), and it names the stage — never the prompt. */
+function hintBudgetReceipt(ledger: Ledger, event: EventInput, storedId: number, budgetMs: number, startedAt: number, stage: string): void {
+  try {
+    ledger.append({
+      agent: event.agent, sessionId: event.sessionId, eventType: "HintBudgetExceeded", cwd: event.cwd ?? null,
+      payload: { prompt: storedId, budget_ms: budgetMs, elapsed_ms: Math.round(performance.now() - startedAt), stage },
     });
   } catch (err) {
     logError(err);
@@ -181,6 +218,46 @@ async function routeOnPrompt(ledger: Ledger, event: EventInput, storedId: number
     ledger.append({
       agent: "opengate", sessionId: event.sessionId, eventType: "RouteHint", cwd: event.cwd ?? null,
       payload: { prompt: storedId, class: h.class, cues: h.cues, lane: h.lane, tokens: Math.ceil(line.length / 4) },
+    });
+  } catch (err) {
+    logError(err);
+  }
+}
+
+/**
+ * The event as it is stored: a tool's output with secrets masked (hook.ts `redactOutput`). The scan is on the
+ * recorder's fail-open side in the only sense that matters to the session — it never throws into it — but a scan that
+ * fails does not fall back to writing the output raw: the event is stored without its output and the error is logged.
+ */
+export function scanOutput(
+  event: EventInput,
+  found: { value: OutputFindings | null },
+  scan: (payload: unknown) => ReturnType<typeof redactOutput> = (payload) => redactOutput(payload, new KnownValueScanner(envSecretValues(process.env))),
+): EventInput {
+  if (!event.payload || typeof event.payload !== "object") return event;
+  const p = event.payload as Record<string, unknown>;
+  if (!OUTPUT_FIELDS.some((f) => p[f] !== undefined)) return event;
+  try {
+    const r = scan(event.payload);
+    found.value = r.found;
+    return r.found ? { ...event, payload: r.payload } : event;
+  } catch (err) {
+    logError(err);
+    return { ...event, payload: withoutOutput(event.payload) };
+  }
+}
+
+/**
+ * A secret a tool printed leaves a receipt next to the event it was masked in: which classes and how many, never the
+ * text. It is the operator's cue to rotate: masking the ledger's copy does not take the value back from the model's
+ * context or the harness's own transcript.
+ */
+function noteSecretInOutput(ledger: Ledger, event: EventInput, storedId: number, found: { value: OutputFindings | null }): void {
+  try {
+    if (!found.value) return;
+    ledger.append({
+      agent: event.agent, sessionId: event.sessionId, eventType: "SecretInOutput", toolName: event.toolName ?? null, cwd: event.cwd ?? null,
+      payload: { event: storedId, classes: found.value.classes, total: found.value.total },
     });
   } catch (err) {
     logError(err);

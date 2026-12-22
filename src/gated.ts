@@ -8,8 +8,9 @@
  *  - It answers only a request that proves the same build, home, HOME, policy bytes (home + project) and ledger file
  *    as the daemon sees; anything else is handed back as `fallback` and the client runs the cold path.
  *  - It never asks anyone: an `ask` is refused (AskRefused) before any approver, session code or deferred request is
- *    touched, and the cold path puts the question. It does not serve policies with counters, rates or a judge, whose
- *    reservations/receipts would otherwise be written before the question and again by the cold path.
+ *    touched, and the cold path puts the question. It does not serve policies with counters, rates or an enforcing judge,
+ *    whose reservations/receipts would otherwise be written before the question and again by the cold path. A SHADOW
+ *    judge is served: nothing is asked during the decision, the redacted state is queued after the receipt.
  *  - Halt, policy and project policy are re-read from disk on EVERY request (decideGate does exactly what the cold
  *    process does), and a changed policy file leaves its PolicyChanged receipt as before. Nothing is cached across
  *    requests but code and compiled regexes.
@@ -38,10 +39,14 @@ type Reply = Record<string, unknown>;
 
 export type Stats = { served: { gate: number; hook: number }; fallback: Record<string, number>; rejected: number; serviceMs: { gate: number[]; hook: number[] } };
 
-/** A policy whose evaluation writes (budget counters, rate reservations) or phones a judge before an ask: not served warm. */
+/**
+ * A policy whose evaluation writes (budget counters, rate reservations) or phones an ENFORCING judge before an ask: not
+ * served warm. A shadow judge is served: an allowed call only queues its redacted state after the receipt
+ * (judge-shadow-queue.ts), and an ask is handed to the cold path before the judge is consulted.
+ */
 export function statefulPolicy(p: Policy | null): string | null {
   if (!p) return null;
-  if (p.judge) return "judge";
+  if (p.judge && p.judge.mode !== "shadow") return "judge";
   if (readsCounters(p)) return "counters";
   if ((p.rules ?? []).some((r) => r.rate)) return "rates";
   return null;
@@ -131,7 +136,7 @@ export class Gated {
         let out = "";
         const prev = sink.write;
         sink.write = (s: string) => { out += s; };
-        try { await cmdHook(argv, raw); } finally { sink.write = prev; }
+        try { await cmdHook(argv, raw, { startedAt: t0 }); } finally { sink.write = prev; }
         this.stats.served.hook++;
         this.note("hook", t0);
         return { ...echo, stdout: out, stderr: "", exitCode: 0 };
@@ -143,7 +148,8 @@ export class Gated {
       const stateful = statefulPolicy(policy) ?? statefulPolicy(project);
       if (stateful) return this.fb(req, `policy uses ${stateful}`);
       try {
-        const out = await decideGate(argv, { raw, guard: this.guardFor(clampDeadline(process.env.OPENGATE_DECIDE_DEADLINE_MS)), refuseAsk: true });
+        // The clock starts when the request arrived: a daemon's process uptime is not what this call cost.
+        const out = await decideGate(argv, { raw, guard: this.guardFor(clampDeadline(process.env.OPENGATE_DECIDE_DEADLINE_MS)), refuseAsk: true, warmSince: t0 });
         this.stats.served.gate++;
         this.note("gate", t0);
         return { ...echo, stdout: out.stdout, stderr: out.stderr ?? "", exitCode: out.exitCode };

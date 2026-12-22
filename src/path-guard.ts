@@ -572,7 +572,7 @@ let dirsRe: RegExp | null = null;
 
 function relevance(): { relevant: RegExp; targets: RegExp; dirs: RegExp } {
   if (!relevantRe || !targetsRe || !dirsRe) {
-    const T = `(?:${CONFIG_TARGET})|(?:${STARTUP_TARGET})|(?:${SSH_TARGET})|(?:${SCHEDULE_TARGET})|(?:${CRED_TARGET})|(?:${INSTALL_TARGET})`;
+    const T = `(?:${CONFIG_TARGET})|(?:${STARTUP_TARGET})|(?:${SSH_TARGET})|(?:${SCHEDULE_TARGET})|(?:${CRED_TARGET})|(?:${INSTALL_TARGET})|(?:${REPO_GOV_TARGET})`;
     const D = `${CONFIG_DIR_ARG}|${INSTALL_DIR_ARG}|${SSH_DIR_ARG}|${SCHEDULE_DIR}|${HOME_DIR_ARG}`;
     targetsRe = new RegExp(T, "g");
     dirsRe = new RegExp(D, "g");
@@ -640,8 +640,8 @@ const TAIL = "(?![\\w.-])";   // …and ends here
 /** The gate's own configuration and the harnesses' hook / MCP configuration. */
 const CONFIG_ALT = [
   // approval-secret signs the phone approvals, sync.env carries the hub credentials, update.json holds the update channel and auto-update
-  // switch, team/ the trust roots (#211: files under ~/.opengate other than the ledger and its backups changed governance unasked).
-  "(?:\\.opengate|\\$\\{?opengate_home\\}?)/(?:policy\\.(?:json|cedar)|sync\\.json|sync\\.env|update\\.json|approval-secret|team/[\\w./-]*)",
+  // switch, models.json the model layer's providers, endpoints, scopes and call budgets (a provider an agent adds is where its context goes; #350), team/ the trust roots (#211: files under ~/.opengate other than the ledger and its backups changed governance unasked).
+  "(?:\\.opengate|\\$\\{?opengate_home\\}?)/(?:policy\\.(?:json|cedar)|sync\\.json|sync\\.env|update\\.json|approval-secret|models\\.json|team/[\\w./-]*)",
   "\\.claude/(?:settings(?:\\.[\\w-]+)?\\.json|hooks\\.json)",
   "\\.codex/(?:hooks\\.json|config\\.toml)",
   "\\.cursor/(?:hooks|mcp)\\.json",
@@ -666,7 +666,7 @@ const INSTALL_DIR = `${HEAD}node_modules/(?:@sudoemru/)?open-?gate/?`;
 
 /** Directories whose contents are the files above (for `cp x .claude/`). */
 const CONFIG_DIR = `${HEAD}(?:\\.opengate|\\.claude|\\.codex|\\.cursor|\\.gemini|\\.antigravity|\\.copilot|\\.hermes|\\.openclaw|\\.flowly)/?`;
-const CONFIG_BASENAME = "(?:settings(?:\\.[\\w-]+)?\\.json|hooks\\.json|config\\.toml|policy\\.(?:json|cedar)|sync\\.json|mcp(?:-config)?\\.json)";
+const CONFIG_BASENAME = "(?:settings(?:\\.[\\w-]+)?\\.json|hooks\\.json|config\\.toml|policy\\.(?:json|cedar)|sync\\.json|models\\.json|mcp(?:-config)?\\.json)";
 
 /** Shell / login start-up files and git hooks: a line here runs at every login, terminal or commit. */
 const STARTUP_ALT = [
@@ -683,6 +683,32 @@ const STARTUP_ALT = [
   "\\.envrc",
 ].join("|");
 export const STARTUP_TARGET = `${HEAD}(?:${STARTUP_ALT})${TAIL}`;
+
+/**
+ * Repository governance (plan v3 PR-6): the files that decide what CI runs, who has to review, and which changes a CI
+ * gate lets through. An agent that can write them approves its own work: on 15.12.2026 a sub-agent added its own
+ * migration to `destructive-ddl-approvals.txt`, the list the CI check reads, and the check went green.
+ *
+ *  - CI definitions: `.github/workflows/*`, `.gitlab-ci.yml`, `.circleci/config.yml`;
+ *  - review ownership: `CODEOWNERS` (root, `.github/`, `.gitlab/`, `docs/`);
+ *  - commit hooks kept in the repo: `.pre-commit-config.yaml` (`.husky/*` and `.git/hooks/*` are start-up files above);
+ *  - approval and allow lists kept as DATA: a file whose name contains `approval` or `allowlist` / `allow-list` /
+ *    `allow_list` and ends in a data extension (`destructive-ddl-approvals.txt`, `egress-allowlist.json`). Source and
+ *    prose are not in it (`approval-ttl.ts`, `docs/approvals.md`): a list a check reads is data.
+ *
+ * Writes ask; reads are free. The name parts are length-bounded so a long word costs one bounded attempt. Spelled for
+ * both letter cases (`ci`): a bare name with no `/` in it (`CODEOWNERS`) is not lower-cased by the canonical view.
+ */
+const REPO_GOV_ALT = ci([
+  "\\.github/workflows/[\\w.-]+",
+  "\\.gitlab-ci\\.ya?ml",
+  "\\.circleci/config\\.ya?ml",
+  "(?:\\.github/|\\.gitlab/|docs/)?codeowners",
+  "\\.pre-commit-config\\.ya?ml",
+  "[\\w.-]{0,80}(?:approval|allow[-_]?list)[\\w.-]{0,80}\\.(?:txt|json|ya?ml|toml|csv|tsv|lst|list|conf|cfg|ini)",
+].join("|"));
+export const REPO_GOV_TARGET = `${HEAD}(?:${REPO_GOV_ALT})${TAIL}`;
+export const REPO_GOV_REASON = "Changes the repository's own governance (CI workflow, code owners, approval or allow list)";
 
 /** Who can log in, and what ssh runs on the way. `known_hosts` and keys are NOT here. */
 export const SSH_TARGET = `${HEAD}~/\\.ssh/(?:authorized_keys2?|config|rc|environment)${TAIL}`;
@@ -910,6 +936,13 @@ const SPECS: Spec[] = [
     T: CRED_TARGET,
     reason: "Writes a credential or secret file",
     bash: assemble(shellWrites(CRED_TARGET)),
+  },
+  {
+    name: "repo-governance",
+    T: REPO_GOV_TARGET,
+    reason: REPO_GOV_REASON,
+    // Removing or moving one away changes the governance as much as writing it (no workflow, no owners, an empty list).
+    bash: assemble(shellWrites(REPO_GOV_TARGET, { gate: true }), [`git\\b${SEG}\\s(?:rm|mv)\\s${SEG}${REPO_GOV_TARGET}`]),
   },
 ];
 

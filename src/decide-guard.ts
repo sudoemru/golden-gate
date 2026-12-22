@@ -169,6 +169,13 @@ export function inlineSafe(job: GuardJob): boolean {
   }
 }
 
+/**
+ * A decision worker started before this module was loaded. `dead()` is true once it errored or exited: the
+ * starter must keep an 'error' listener on it from the first tick (an unhandled worker error would crash the
+ * gate process, and a crashed PreToolUse hook is not a deny).
+ */
+export type PrestartedWorker = { worker: Worker; dead: () => boolean };
+
 type Pending = { worker: Worker; job: GuardJob; deadlineMs: number; resolve: (v: GuardResult) => void; reject: (e: Error) => void; timer: NodeJS.Timeout };
 
 /** The worker module next to this one: `.ts` when run from source, `.js` from the compiled dist. */
@@ -183,6 +190,7 @@ export class DecideGuard {
   private readonly inline: boolean;
   private worker: Worker | null = null;
   private spawned = 0;
+  private dispatched = false;
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
 
@@ -192,10 +200,23 @@ export class DecideGuard {
    * job that would run inline). Nothing reads them from the environment — whoever chose the worker would
    * choose the decision.
    */
-  constructor(opts: { deadlineMs?: number; workerUrl?: URL; inline?: boolean } = {}) {
+  constructor(opts: { deadlineMs?: number; workerUrl?: URL; inline?: boolean; prestarted?: PrestartedWorker } = {}) {
     this.deadlineMs = opts.deadlineMs ?? DECIDE_DEADLINE_MS;
     this.workerUrl = opts.workerUrl ?? defaultWorkerUrl();
     this.inline = opts.inline ?? true;
+    // A worker the process entry started while the gate's modules were still loading (cli.ts). It is the same
+    // module a spawn() here would start; adopting it only moves WHEN it boots. One that already died is not
+    // adopted, so the first job starts a fresh worker exactly as before.
+    const pre = opts.prestarted;
+    if (pre) {
+      if (pre.dead()) void pre.worker.terminate().catch(() => {});
+      else { try { this.wire(pre.worker); } catch { void pre.worker.terminate().catch(() => {}); } }
+    }
+  }
+
+  /** Did any job go to a worker (rather than run inline)? The process entry uses it to start the next call's worker early. */
+  get used(): boolean {
+    return this.dispatched;
   }
 
   /** How many workers this guard has started (a timeout or crash costs one more). */
@@ -204,7 +225,10 @@ export class DecideGuard {
   }
 
   private spawn(): Worker {
-    const w = new Worker(this.workerUrl);
+    return this.wire(new Worker(this.workerUrl));
+  }
+
+  private wire(w: Worker): Worker {
     this.spawned++;
     w.on("message", (m: { id?: number; ok?: boolean; value?: GuardResult; error?: string }) => {
       if (m.id === undefined) return;
@@ -242,6 +266,7 @@ export class DecideGuard {
         return Promise.reject(new GuardUnavailable(`judging it threw: ${err instanceof Error ? err.message : String(err)}`, job.op));
       }
     }
+    this.dispatched = true;
     const id = this.nextId++;
     return new Promise<GuardResult>((resolve, reject) => {
       const failure = this.dispatch(id, { job, deadlineMs, resolve, reject });

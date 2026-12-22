@@ -214,6 +214,11 @@ export class HttpHub implements SyncHub {
     return { cursor: parsed.cursor, changed: parsed.changed === true };
   }
 
+  /** The same hub, signing with another key (an invite's one-time key). */
+  withIdentity(signer: Signer): SyncHub {
+    return new HttpHub(this.address, { identity: () => signer, fetch: this.doFetch, timeoutMs: this.timeoutMs });
+  }
+
   /** Admits a newly paired device to this hub. Only an already-authorized device may do this. */
   async authorize(publicKey: string, name: string): Promise<void> {
     const res = await this.request("POST", "/v1/keys", { body: Buffer.from(JSON.stringify({ publicKey, name })) });

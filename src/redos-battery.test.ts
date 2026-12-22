@@ -127,6 +127,16 @@ const show = (slow: Slow[]) => slow.map((s) => `${s.entry} on ${s.input}: ${s.ms
  */
 const FULL = process.env.OPENGATE_REDOS === "full";
 const FAST_RULE_STRIDE = 5;
+/** The fast subset also times every second hostile input (chosen by a stable hash of its name); the full sweep times all of them (#352). */
+const FAST_INPUT_STRIDE = 2;
+const nameHash = (n: string): number => { let h = 0; for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; return h; };
+const inFastSample = (n: string): boolean => FULL || nameHash(n) % FAST_INPUT_STRIDE === 0;
+/**
+ * A sweep's wall time is cases x ~150 ms on a quiet core and several times that under a loaded host (221-254 s measured for
+ * rules 150-159 when the whole chunk ran, `decide` and `normalise` hit the old 300 s on a loaded host). Slowness is judged per case (1.5 s bound + growth check), never by
+ * this guard, which only stops a hung sweep.
+ */
+const SWEEP_TIMEOUT_MS = 900_000;
 
 const ENTRIES = await probe();
 const RULES = ENTRIES.filter((e) => e.startsWith("rule#"));
@@ -139,7 +149,7 @@ test("battery has the shape the issue asks for", () => {
 });
 
 for (const entry of ENTRIES.filter((e) => !e.startsWith("rule#"))) {
-  test(`${entry} is fast on 200 KB hostile input`, { timeout: 300_000 }, async (t) => {
+  test(`${entry} is fast on 200 KB hostile input`, { timeout: SWEEP_TIMEOUT_MS }, async (t) => {
     const slow = await sweep([entry], 200_000, 1_500, { signal: t.signal });
     assert.deepEqual(slow, [], `\n${show(slow)}`);
   });
@@ -148,8 +158,8 @@ for (const entry of ENTRIES.filter((e) => !e.startsWith("rule#"))) {
 for (let k = 0; k < RULES.length; k += 10) {
   const chunk = RULES.slice(k, k + 10);
   const sampled = FULL || (k / 10) % FAST_RULE_STRIDE === 0;
-  test(`built-in rules ${chunk[0]}–${chunk.at(-1)} alone are fast on 200 KB hostile input`, { timeout: 300_000, skip: sampled ? false : "fast subset (OPENGATE_REDOS=full / npm run test:redos runs it)" }, async (t) => {
-    const slow = await sweep(chunk, 200_000, 1_500, { only: (n) => !n.endsWith("+z"), signal: t.signal });
+  test(`built-in rules ${chunk[0]}–${chunk.at(-1)} alone are fast on 200 KB hostile input`, { timeout: SWEEP_TIMEOUT_MS, skip: sampled ? false : "fast subset (OPENGATE_REDOS=full / npm run test:redos runs it)" }, async (t) => {
+    const slow = await sweep(chunk, 200_000, 1_500, { only: (n) => !n.endsWith("+z") && inFastSample(n), signal: t.signal });
     assert.deepEqual(slow, [], `\n${show(slow)}`);
   });
 }
@@ -158,13 +168,13 @@ for (let k = 0; k < RULES.length; k += 10) {
 // expansion multiplies. These reach the resolver on the inline path, which has no worker and no deadline. Half size
 // for these is half the fan-out k.
 for (const entry of ["decide", "normalise", "resolve", "approvalSummary"]) {
-  test(`${entry} is fast on structured hostile shell input`, { timeout: 300_000 }, async (t) => {
+  test(`${entry} is fast on structured hostile shell input`, { timeout: SWEEP_TIMEOUT_MS }, async (t) => {
     const slow = await sweep([entry], 0, 1_500, { signal: t.signal, set: "structured" });
     assert.deepEqual(slow, [], `\n${show(slow)}`);
   });
 }
 
-test("short hostile input (300 chars, what a receipt summary redacts) never backs off", { timeout: 300_000 }, async (t) => {
+test("short hostile input (300 chars, what a receipt summary redacts) never backs off", { timeout: SWEEP_TIMEOUT_MS }, async (t) => {
   const slow = await sweep(ENTRIES, 300, 150, { signal: t.signal });
   assert.deepEqual(slow, [], `\n${show(slow)}`);
 });

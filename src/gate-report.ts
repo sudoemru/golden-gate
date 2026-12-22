@@ -41,8 +41,10 @@ export type GateReport = {
    * that never asked carries no `approver` receipt to count here. */
   byApprover: Array<{ scope: string; via: string; n: number }>;
   /** Judge seam outcomes. `asked` counts successful answers; failed/skipped
-   * stay separate so a broken provider cannot look like a low-risk answer. */
-  byJudge: { asked: number; escalated: number; failed: number; skipped: number; p95Ms: number };
+   * stay separate so a broken provider cannot look like a low-risk answer.
+   * Shadow verdicts recorded after the decision (`JudgeShadow` receipts) are counted here too; `deferred` is how many
+   * decisions queued one, `dropped` how many queued entries were never asked (queue full, or the judge switched off). */
+  byJudge: { asked: number; escalated: number; failed: number; skipped: number; p95Ms: number; deferred?: number; dropped?: number };
   /** S-016: calls a `policy.shadow` rule matched — what it would have done, by rule. Never enforced. */
   shadow: { matched: number; wouldAsk: number; wouldDeny: number; byRule: Array<{ rule: string; n: number }> };
 };
@@ -51,7 +53,8 @@ type Payload = {
   decision?: unknown; policy_action?: unknown; rule?: unknown; permission_mode?: unknown;
   route?: { applied?: unknown }; budget?: unknown; approver?: { scope?: unknown; via?: unknown };
   would_have?: { action?: unknown; reason?: unknown };
-  judge?: { risk?: unknown; escalated?: unknown; failed?: unknown; skipped?: unknown; ms?: unknown };
+  judge?: { risk?: unknown; escalated?: unknown; failed?: unknown; skipped?: unknown; ms?: unknown; deferred?: unknown };
+  dropped?: unknown;
 };
 
 const str = (v: unknown, fallback = "?"): string => (typeof v === "string" && v ? v : fallback);
@@ -74,8 +77,26 @@ export function gateReport(events: LedgerEvent[], opts: { days?: number; now?: D
   const approvers = new Map<string, { scope: string; via: string; n: number }>();
   let judgeAsked = 0, judgeEscalated = 0, judgeFailed = 0, judgeSkipped = 0;
   const judgeLatencies: number[] = [];
+  let judgeDeferred = 0, judgeDropped = 0;
+  const countJudge = (j: NonNullable<Payload["judge"]>): void => {
+    if (typeof j.risk === "number" || typeof j.failed === "string") judgeAsked++;
+    if (j.escalated === true) judgeEscalated++;
+    if (typeof j.failed === "string") judgeFailed++;
+    if (typeof j.skipped === "string") judgeSkipped++;
+    if (j.deferred === true) judgeDeferred++;
+    if (typeof j.ms === "number" && Number.isFinite(j.ms) && j.ms >= 0) judgeLatencies.push(j.ms);
+  };
 
   for (const e of events) {
+    // A shadow judge answers after the decision (judge-shadow.ts): its verdict is a receipt of its own.
+    if ((e.eventType === "JudgeShadow" || e.eventType === "JudgeShadowDropped") && e.payload && Date.parse(e.ts) >= cutoff) {
+      try {
+        const p = JSON.parse(e.payload) as Payload;
+        if (e.eventType === "JudgeShadow") { if (p.judge) countJudge(p.judge); }
+        else if (typeof p.dropped === "number" && p.dropped > 0) judgeDropped += p.dropped;
+      } catch { /* an unreadable receipt counts nothing */ }
+      continue;
+    }
     if (e.eventType !== "GateDecision" || !e.payload) continue;
     if (Date.parse(e.ts) < cutoff) continue;
     let p: Payload;
@@ -132,13 +153,7 @@ export function gateReport(events: LedgerEvent[], opts: { days?: number; now?: D
       approvers.set(akey, a);
     }
 
-    if (p.judge) {
-      if (typeof p.judge.risk === "number" || typeof p.judge.failed === "string") judgeAsked++;
-      if (p.judge.escalated === true) judgeEscalated++;
-      if (typeof p.judge.failed === "string") judgeFailed++;
-      if (typeof p.judge.skipped === "string") judgeSkipped++;
-      if (typeof p.judge.ms === "number" && Number.isFinite(p.judge.ms) && p.judge.ms >= 0) judgeLatencies.push(p.judge.ms);
-    }
+    if (p.judge) countJudge(p.judge);
   }
 
   const desc = <T extends { n: number }>(xs: T[]): T[] => xs.sort((a, b) => b.n - a.n);
@@ -155,7 +170,7 @@ export function gateReport(events: LedgerEvent[], opts: { days?: number; now?: D
     routed: { applied: routedApplied, notApplicable: routedNotApplicable },
     budgetTriggered,
     byApprover: desc([...approvers.values()]),
-    byJudge: { asked: judgeAsked, escalated: judgeEscalated, failed: judgeFailed, skipped: judgeSkipped, p95Ms: judgeP95 },
+    byJudge: { asked: judgeAsked, escalated: judgeEscalated, failed: judgeFailed, skipped: judgeSkipped, p95Ms: judgeP95, ...(judgeDeferred || judgeDropped ? { deferred: judgeDeferred, dropped: judgeDropped } : {}) },
     shadow: { matched: shadowMatched, wouldAsk: shadowAsk, wouldDeny: shadowDeny, byRule: [...shadowRules].map(([rule, n]) => ({ rule, n })).sort((a, b) => b.n - a.n) },
   };
 }
@@ -208,8 +223,9 @@ export function renderGateReport(r: GateReport): string {
     for (const a of r.byApprover.slice(0, 8)) out.push(`  ${String(a.n).padStart(5)}  ${a.scope} · ${a.via}`);
   }
 
-  const judged = r.byJudge.asked + r.byJudge.failed + r.byJudge.skipped;
-  if (judged) out.push("", `Judge: ${r.byJudge.asked} answered, ${r.byJudge.escalated} escalated, ${r.byJudge.failed} failed, ${r.byJudge.skipped} skipped; p95 ${r.byJudge.p95Ms} ms.`);
+  const judged = r.byJudge.asked + r.byJudge.failed + r.byJudge.skipped + (r.byJudge.deferred ?? 0) + (r.byJudge.dropped ?? 0);
+  if (judged) out.push("", `Judge: ${r.byJudge.asked} answered, ${r.byJudge.escalated} escalated, ${r.byJudge.failed} failed, ${r.byJudge.skipped} skipped; p95 ${r.byJudge.p95Ms} ms.`
+    + (r.byJudge.deferred !== undefined ? ` Shadow, after the decision: ${r.byJudge.deferred} queued, ${r.byJudge.dropped ?? 0} never asked (queue full or judge off).` : ""));
 
   if (r.byRule.length) {
     out.push("", "Rules that fired:");

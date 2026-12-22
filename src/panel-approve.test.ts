@@ -311,7 +311,10 @@ test("REAL gate process (codex wire; Claude Code's own auto-mode asks use the in
       c.stdin.end(JSON.stringify({ session_id: "w32-e2e", hook_event_name: "PreToolUse", cwd: "/p", tool_name: "Bash", tool_input: { command }, permission_mode: "auto" }));
     });
     const answer = async (decision: string): Promise<string> => {
-      for (let i = 0; i < 160; i++) {
+      // Poll against a generous wall-clock deadline, not a fixed count of short sleeps: under a loaded machine the spawned gate
+      // (a whole node + TypeScript start-up) can take far longer than 16 s to reach the point where it files its ask.
+      const deadline = Date.now() + 120_000;
+      while (Date.now() < deadline) {
         await watch();
         const pend = (await http(t.h, "GET", "/api/approvals")).body.pending as Array<{ id8: string; summary: string }>;
         if (pend.length) {

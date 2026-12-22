@@ -25,6 +25,7 @@ import { MemoryStore } from "./memory.ts";
 import { factList } from "./panel-data.ts";
 import { teamStatus } from "./team.ts";
 import { readView } from "./team-hub.ts";
+import { hubHome, namedHubs } from "./team-hub-map.ts";
 import { activeHalt, haltLine } from "./halt.ts";
 import { totpConfigured } from "./totp.ts";
 import { fleetLanes, groupByLane, type FleetRows } from "./fleet-lanes.ts";
@@ -291,7 +292,9 @@ export function frictionView(ledger: Ledger, now = Date.now(), days = 14, dbPath
 export function teamView(ledger: Ledger, home: string) {
   let status: unknown = null;
   try { status = redactValue(teamStatus(ledger, home)); } catch { /* no team */ }
-  return { local: status, hub: redactValue(readView(home) ?? null) };
+  // Every hub of this home: the default hub as before (`hub`), plus each named hub (`hubs`), each from the view its own last sync cached.
+  const hubs = namedHubs(home).map((name) => ({ name, hub: redactValue(readView(hubHome(home, name)) ?? null) }));
+  return { local: status, hub: redactValue(readView(home) ?? null), hubs };
 }
 
 let verifyCache: ChainCache | null = null;

@@ -200,7 +200,7 @@ test("a press after the ask ran out is refused and its keyboard is stripped", as
     // so use the chat loop's own clock (deps.now) via a direct call
     const { handleUpdate } = await import("./telegram-chat.ts");
     const upd = { update_id: 1, callback_query: { id: "late", data: b.approve, from: { id: 7 }, message: { chat: { id: Number(CHAT) }, message_id: 500 } } } as Update;
-    await handleUpdate(upd, { ledger: r.ledger, store: new MemoryStore(r.ledger), api: botApi(TOKEN, r.tg.apiBase, fetch, r.dir), chat: CHAT, home: r.dir, now: () => Date.now() + 11 * MIN });
+    await handleUpdate(upd, { ledger: r.ledger, store: new MemoryStore(r.ledger), api: botApi(TOKEN, r.tg.apiBase, fetch, r.dir), chat: CHAT, home: r.dir, now: () => Date.now() + 31 * MIN });
     assert.deepEqual(r.decisions(), []);
     assert.ok(r.refusals().some((x) => x === "expired" || x === "unknown"), String(r.refusals()));
     assert.ok(r.tg.hits.some((h) => h.method === "editMessageReplyMarkup"));

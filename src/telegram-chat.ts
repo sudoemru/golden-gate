@@ -20,25 +20,38 @@
  * AUTHORITY is the chat id, exactly as for approvals: a message from any other
  * chat gets no reply at all (a reply would confirm the bot is live) and leaves
  * a contentless `ChatRefused` receipt. From the phone you can read — redacted —
- * and switch away mode; nothing here runs a command.
+ * and switch away mode. ONE thing here runs a command: the signed "Onayla ve çalıştır" button of an approval card
+ * (phone-run.ts) runs the sealed, approved shell call of that very request, once. No message text ever does.
  */
 import { can } from "./team-roles.ts";
 import { cachedOffer, currentVersion, updateLine } from "./update-check.ts";
 import type { Ledger } from "./ledger.ts";
+import { approvalDuties } from "./duties.ts";
 import { markInbox } from "./telegram-inbox.ts";
-import { approvalSecret, verifyCallback } from "./approval-sign.ts";
+import { approvalSecret, isReask, isTrust, verifyCallback, verifyReask } from "./approval-sign.ts";
+import { handleTrustPress, issueTrustCard, leftTr } from "./trust-telegram.ts";
+import { trustTick } from "./trust-notify.ts";
+import { activeHalt } from "./halt.ts";
+import { reissue, storedRequest } from "./approval-reask.ts";
+import { approveAndRun, runLine, runOfferedFor, type Exec } from "./phone-run.ts";
+import { resealCall } from "./sealed-resume.ts";
+import { deferredWindowsFor } from "./deferred-approval.ts";
+import { blanketTap } from "./blanket-telegram.ts";
 import { findLive } from "./approval-state.ts";
-import { reconcileMessages } from "./approval-notify.ts";
-import { TelegramConflict, fromAllowed, makeApi } from "./approver-telegram.ts";
+import { noticeText, reconcileMessages, type Notice } from "./approval-notify.ts";
+import { TelegramConflict, fromAllowed, makeApi, sendApprovalMessage } from "./approver-telegram.ts";
 import { redact } from "./redact.ts";
 import { digest, renderDigest } from "./digest.ts";
 import type { MemoryStore } from "./memory.ts";
 import { fitBudgetReport, historyIntent, recallPool, recallReceipt } from "./recall.ts";
 import { search, renderSearch } from "./search.ts";
-import { TaskStore, renderTasks } from "./tasks.ts";
+import { TaskStore, renderTasks, todoCountLine } from "./tasks.ts";
 import { awayState, parseDuration, setAway } from "./away.ts";
+import { changeMode, currentMode, modeLine, modeNotice } from "./mode.ts";
 import { handleSecretMessage, onIntakeDecision, type IntakeDeps, type SecretIntakeConfig } from "./secret-intake.ts";
 import { loadPolicy } from "./policy.ts";
+import { blanketFromRequest, blanketSpanMs, endTrustAll, grantFromRequest, offerOfRequest, spanLabelTr, trustAllActive } from "./standing.ts";
+import { parseStandingSpan, standingSpanText } from "./approval-ttl.ts";
 import { opengateHome } from "./ledger.ts";
 
 /** Long-poll length. The presence stamp (telegram-inbox.ts) is refreshed every pass. */
@@ -46,9 +59,21 @@ export const LONG_POLL_S = 25;
 /** Telegram's limit is 4096 characters; stay under it with room for the clip mark. */
 const MAX_REPLY = 3_800;
 
-export type Kind = "help" | "today" | "pending" | "why" | "todo" | "away" | "back" | "recall";
+export type Kind = "help" | "today" | "pending" | "why" | "todo" | "away" | "back" | "recall" | "trust" | "incident";
 
 const fold = (s: string) => s.toLocaleLowerCase("tr").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ı/g, "i");
+
+/** `olay` / `/incident` [kipi|aç|on <reason> | bitti|kapat|off | durum]: "on", "off", "status" — or "" for words that are not a command. */
+function incidentArg(rest: string): "on" | "off" | "status" | "" {
+  const r = fold(rest);
+  return /^(off|kapat|kapa|bitti|bitir|normal)\b/.test(r) ? "off" : /^(status|durum)\b/.test(r) ? "status" : /^(on|ac|kipi|baslat|var)\b/.test(r) ? "on" : "";
+}
+
+/** `güven` / `/trust` / `her şeye onay` [kapat|durum]: the arg is "off", "status" or "" (send the card). */
+function trustArg(rest: string): string {
+  const r = fold(rest);
+  return /^(off|kapat|kapa|bitir)\b/.test(r) ? "off" : /^(status|durum)\b/.test(r) ? "status" : "";
+}
 
 /** What a message asks for. Slash commands and plain Turkish/English both work; anything else is a question for recall. */
 export function route(text: string): { kind: Kind; arg: string } {
@@ -57,6 +82,10 @@ export function route(text: string): { kind: Kind; arg: string } {
   const head = fold(m?.[1] ?? "").replace(/@\S+$/, "");
   const rest = (m?.[2] ?? "").trim();
   const whole = fold(t);
+  // Only the bare word or a known argument: "güven duvarı nedir" stays a question for the brain.
+  const hso = /^\/?her seye onay\b\s*([\s\S]*)$/.exec(whole);
+  if (hso && (!hso[1] || trustArg(hso[1]))) return { kind: "trust", arg: trustArg(hso[1] ?? "") };
+  if ((head === "trust" || head === "guven") && (!rest || trustArg(rest))) return { kind: "trust", arg: trustArg(rest) };
   if (["start", "help", "yardim", "?", "komutlar"].includes(head)) return { kind: "help", arg: "" };
   if (["today", "bugun", "ozet", "digest"].includes(head) || /^(bugun )?ne oldu\??$/.test(whole)) return { kind: "today", arg: rest };
   if (["pending", "bekleyen", "onaylar", "bekleyenler"].includes(head)) return { kind: "pending", arg: "" };
@@ -67,6 +96,8 @@ export function route(text: string): { kind: Kind; arg: string } {
     return { kind: "away", arg: rest.replace(/^on\s*/i, "") };
   }
   if (["back", "dondum", "geldim", "masadayim"].includes(head)) return { kind: "back", arg: "" };
+  // Only the bare word or a known argument: "olay neydi dün" stays a question for the brain.
+  if ((head === "incident" || head === "olay") && (!rest || incidentArg(rest))) return { kind: "incident", arg: rest };
   if (["recall", "hatirla", "sor", "ask"].includes(head)) return { kind: "recall", arg: rest };
   return { kind: "recall", arg: t };
 }
@@ -78,6 +109,8 @@ const HELP = [
   "bekleyen — approvals waiting for an answer",
   "işler — unfinished work",
   "uzaktayım [2h] / döndüm — route permission dialogs here, or stop",
+  "güven (her şeye onay) — a card that lets every ask pass for 1 saat / 1 gün / 1 hafta; güven kapat ends it, güven durum shows it",
+  "olay kipi [reason] — incident mode ON: blanket and trust-all approvals suspended, remote model calls refused; olay durum shows it (ending it: opengate mode normal in your terminal)",
   "/secret NAME — hand over a secret (only when the owner policy enables it)",
   "anything else — a question for the brain (recall, with receipts)",
 ].join("\n");
@@ -124,8 +157,9 @@ export function answer(text: string, deps: AnswerDeps): { kind: Kind; reply: str
       return { kind, reply: hits.length ? hits.join("\n\n") : id ? `#${id} is not a gate decision.` : `No refusal or ask in the last 7 days${arg ? ` mentioning "${arg}"` : ""}.` };
     }
     case "todo": {
-      const open = new TaskStore(deps.ledger).open(undefined, undefined);
-      return { kind, reply: open.length ? renderTasks(open.slice(0, 12)) : "No unfinished work on record." };
+      const tasks = new TaskStore(deps.ledger);
+      const open = tasks.open(undefined, undefined);
+      return { kind, reply: open.length ? `${renderTasks(open.slice(0, 12))}\n\n${todoCountLine(tasks, undefined, Math.min(12, open.length))}` : "No unfinished work on record." };
     }
     case "away": {
       const forMs = arg ? parseDuration(arg.replace(/\s+/g, "")) : null;
@@ -139,6 +173,29 @@ export function answer(text: string, deps: AnswerDeps): { kind: Kind; reply: str
       setAway(false, { home: deps.home });
       deps.ledger.append({ agent: "opengate", sessionId: "telegram", eventType: "AwayOff", payload: { via: "telegram" } });
       return { kind, reply: was ? "Welcome back — dialogs stay on the screen again." : "Away mode was already off." };
+    }
+    case "incident": {
+      // Incident mode (mode.ts). The phone can switch it ON (it only tightens); ending it is the operator's terminal.
+      const want = incidentArg(arg);
+      if (want === "" || want === "status") {
+        const v = currentMode(deps.ledger);
+        return { kind, reply: modeLine(v) ?? "Mode: normal. To switch incident mode on write: olay kipi <reason> (blanket and trust-all approvals are suspended, remote model calls refused)." };
+      }
+      const reason = want === "on" ? arg.replace(/^\S+\s*/, "").trim() : "";
+      const r = changeMode(deps.ledger, { to: want === "on" ? "incident" : "normal", actor: "telegram", via: "telegram", reason: reason || null, sessionId: "telegram" });
+      if (!r.ok) return { kind, reply: r.message };
+      return { kind, reply: r.changed ? modeNotice(r.view, r.from) : `Already in ${r.view.mode} mode — nothing changed.` };
+    }
+    case "trust": {
+      // "Her şeye onay". Ending it and reading it are plain text; OPENING it is never text — the bare word sends the signed
+      // card (handleUpdate), and only a button on that card opens anything.
+      const policy = loadPolicy({ home: deps.home });
+      if (arg === "off") {
+        const ended = endTrustAll(deps.ledger, policy, { by: "telegram", why: "trust off (phone)", now });
+        return { kind, reply: ended.length ? `Her şeye onay kapatıldı (${ended.map((g) => `${g.uses} çağrı geçmişti`).join("; ")}) — kapı yeniden soruyor.` : "Her şeye onay zaten kapalı." };
+      }
+      const g = trustAllActive(deps.ledger, policy, now);
+      return { kind, reply: g ? `Her şeye onay AÇIK — kalan ${leftTr(g.expiresAt - now)}, ${g.uses} çağrı geçti${g.includeCritical ? " · 🔴 kritikler dahil" : " · kritikler hariç"}. Kapatmak: güven kapat` : "Her şeye onay kapalı. Açmak için: güven" };
     }
     case "recall": {
       if (!arg) return { kind, reply: HELP };
@@ -157,7 +214,8 @@ export type Pending = { nonce: string; via: string; toolName: string; summary: s
 
 /** Approval requests not yet answered and not expired, from any channel that records them. */
 export function pendingAll(ledger: Ledger, now = Date.now()): Pending[] {
-  const since = new Date(now - 15 * 60_000).toISOString();
+  // The longest a request can stay answerable is 60 minutes (approvals.pending); the default is 30.
+  const since = new Date(now - 61 * 60_000).toISOString();
   const rows = ledger.database.prepare("SELECT id FROM events WHERE ts >= ? AND event_type IN ('ApprovalRequested','ApprovalDecision') ORDER BY id").all(since) as Array<{ id: number }>;
   const decided = new Set<string>();
   const asked: Pending[] = [];
@@ -185,10 +243,11 @@ export type Update = {
  * device's member must hold a role that may approve. `forward` pushes the decision to the hub at once.
  */
 export type TeamSeam = {
-  member(): { name: string; role: string } | null;
-  forward(): Promise<unknown>;
+  /** `hub`: the named hub the ask came from (its mirrored request carries the name); absent = the default hub. */
+  member(hub?: string): { name: string; role: string } | null;
+  forward(hub?: string): Promise<unknown>;
 };
-export type ChatDeps = AnswerDeps & { api: Api; chat: string; /** A second chat that may press approval buttons (never ask questions). */ chat2?: string; users?: string; team?: TeamSeam; /** Secret intake settings; default: the home policy's `secretIntake` (off unless the owner enabled it). */ secretIntake?: () => SecretIntakeConfig | undefined; envHome?: string };
+export type ChatDeps = AnswerDeps & { api: Api; chat: string; /** A second chat that may press approval buttons (never ask questions). */ chat2?: string; users?: string; team?: TeamSeam; /** Secret intake settings; default: the home policy's `secretIntake` (off unless the owner enabled it). */ secretIntake?: () => SecretIntakeConfig | undefined; envHome?: string; /** Test seam: what runs an "Onayla ve çalıştır" command (default: bash, phone-run.ts). */ exec?: Exec; /** Test seam: handed the promise of a started run's end-of-run message. */ onRun?: (done: Promise<void>) => void };
 
 const intakeDeps = (deps: ChatDeps): IntakeDeps => ({
   ledger: deps.ledger, api: deps.api, chat: deps.chat, home: deps.home ?? opengateHome(), ...(deps.now ? { now: deps.now } : {}),
@@ -211,7 +270,41 @@ export async function handleUpdate(u: Update, deps: ChatDeps): Promise<void> {
       const chatLabel = pressedIn === deps.chat ? "primary" : deps.chat2 && pressedIn === deps.chat2.trim() ? "second" : null;
       if (!chatLabel) { refuse("wrong-chat"); return; }
       if (!fromAllowed(deps.users, cq.from?.id)) { refuse("wrong-user"); await nope("Not allowed."); return; }
-      const v = verifyCallback(String(cq.data ?? ""), approvalSecret(deps.home), (n) => findLive(deps.ledger, n, now), now);
+      const home = deps.home ?? opengateHome();
+      const strip = (): Promise<unknown> => cq.message?.message_id ? deps.api("editMessageReplyMarkup", { chat_id: pressedIn, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {}) : Promise.resolve();
+      // "Her şeye onay": the card's own buttons and "Kapat" (trust-telegram.ts). Their own MAC domain and verifier; nothing
+      // below reads them. Only the primary chat opens the mode; "Kapat" only tightens, so the second chat may press it.
+      if (isTrust(String(cq.data ?? ""))) {
+        await handleTrustPress({ data: String(cq.data), api: deps.api, ledger: deps.ledger, secret: approvalSecret(deps.home), policy: loadPolicy({ home: deps.home }), chat: pressedIn, primary: chatLabel === "primary", messageId: cq.message?.message_id, cqId: cq.id, from: cq.from?.id, now, halted: activeHalt(home, now) !== null });
+        return;
+      }
+      // "Yeniden iste" on an expired request: approves nothing, only puts the identical question back (approval-reask.ts).
+      if (isReask(String(cq.data ?? ""))) {
+        const secret = approvalSecret(deps.home);
+        const rv = verifyReask(String(cq.data), secret, (n) => storedRequest(deps.ledger, n, now));
+        if (!rv.ok) { refuse(`reask-${rv.reason}`, rv.nonce); await nope(rv.reason === "unknown" ? "Bu istek artık yeniden sorulamaz (çok eski)." : "Refused — this button is not valid."); if (rv.reason === "unknown") await strip(); return; }
+        const policy = loadPolicy({ home: deps.home });
+        const r = reissue(deps.ledger, rv.nonce, { pendingMs: deferredWindowsFor(policy).pendingMs, via: "telegram", now, reseal: (o, n, h) => resealCall(home, o, n, h) });
+        if (!r.ok) { refuse(`reask-${r.reason}`, rv.nonce); await nope(r.reason === "already-reasked" ? "Zaten yeniden soruldu." : r.reason === "answered" ? "Bu istek yanıtlanmış; yeniden sorulmaz." : r.reason === "still-waiting" ? "Bu istek hâlâ bekliyor." : "Bu istek artık yeniden sorulamaz."); await strip(); return; }
+        if (!r.created) { await nope(`Aynı çağrı zaten yeniden bekliyor (${r.nonce.slice(0, 8)}).`); await strip(); return; }
+        const q = r.request;
+        const offer = offerOfRequest(deps.ledger, q.nonce, policy, now);
+        const notice: Notice = { nonce: q.nonce, toolName: q.toolName, summary: q.summary, reason: q.reason, cmdHash: q.cmdHash, expiresAt: q.expiresAt, harness: q.harness, reaskOf: rv.nonce, ...(offer ? { standing: offer } : {}) };
+        const run = runOfferedFor(deps.ledger, home, policy, q.nonce, now);
+        const text = noticeText(notice, run);
+        let sent = 0;
+        for (const c of [deps.chat, ...(deps.chat2 && deps.chat2.trim() !== deps.chat ? [deps.chat2.trim()] : [])]) {
+          try {
+            const messageId = await sendApprovalMessage(deps.api, { chat: c, text, rec: { nonce: q.nonce, expiresAt: q.expiresAt, cmdHash: q.cmdHash }, secret, callbacks: true, spans: offer?.spans, blanket: offer?.blanket, run });
+            sent++;
+            if (messageId !== undefined) deps.ledger.append({ agent: "opengate", sessionId: "telegram-approval", eventType: "ApprovalNotified", payload: { nonce: q.nonce, chat: c, messageId, text: text.slice(0, 900) } });
+          } catch { /* the other chat may still get it; the request is recorded either way (opengate approvals lists it) */ }
+        }
+        await nope(sent ? `Yeniden soruldu (${q.nonce.slice(0, 8)}) — yeni mesajı yanıtlayın.` : `Yeniden soruldu (${q.nonce.slice(0, 8)}) ama mesaj gönderilemedi: opengate approvals`);
+        await strip();
+        return;
+      }
+      const v = verifyCallback(String(cq.data ?? ""), approvalSecret(deps.home), (n) => findLive(deps.ledger, n, now), now, { blanket: true, run: true });
       if (!v.ok) {
         refuse(v.reason, v.nonce);
         await nope(v.reason === "malformed" || v.reason === "bad-signature" || v.reason === "tampered"
@@ -222,6 +315,13 @@ export async function handleUpdate(u: Update, deps: ChatDeps): Promise<void> {
         }
         return;
       }
+      // "Genel 7 gün": the first tap and "Vazgeç" decide nothing (a confirmation keyboard replaces the buttons); a team ask has no blanket.
+      if (v.blanket === "arm" || v.blanket === "cancel") {
+        const rec = findLive(deps.ledger, v.nonce, now);
+        if (!rec || rec.team) { refuse(rec?.team ? "blanket-on-team-ask" : "unknown", v.nonce); await nope("Genel onay bu soru için yok."); return; }
+        await blanketTap({ step: v.blanket, api: deps.api, ledger: deps.ledger, secret: approvalSecret(deps.home), rec, policy: loadPolicy({ home: deps.home }), chat: pressedIn, messageId: cq.message?.message_id, cqId: cq.id, now });
+        return;
+      }
       const yes = v.decision === "approve";
       // A team ask: a bare chat (no user allowlist) is not an approver, and the device must be an approver member.
       const live = findLive(deps.ledger, v.nonce, now);
@@ -230,19 +330,52 @@ export async function handleUpdate(u: Update, deps: ChatDeps): Promise<void> {
         const gateRefuse = async (reason: string, text: string): Promise<void> => { refuse(reason, v.nonce); await nope(text); };
         if (!(deps.users ?? "").split(",").some((x) => x.trim())) { await gateRefuse("team-needs-user-allowlist", "Team approvals need an allowlisted Telegram user (OPENGATE_TG_USERS)."); return; }
         if (!deps.team) { await gateRefuse("team-not-configured", "This device is not set up for team approvals."); return; }
-        const me = deps.team.member();
+        const me = deps.team.member(live.hub);
         if (!me || !can(me.role, "approve")) { await gateRefuse("not-a-team-approver", "Your team role may not approve."); return; }
         member = me.name;
       }
-      deps.ledger.append({ agent: "opengate", sessionId: "telegram-approval", eventType: "ApprovalDecision", payload: { nonce: v.nonce, decision: v.decision, via: "telegram", chat: chatLabel, ...(cq.from?.id !== undefined ? { from: cq.from.id } : {}), ...(member ? { member } : {}) } });
+      // A team ask is answered by the team's quorum: durations never apply to it (the buttons it carries are the plain pair anyway).
+      if (v.blanket === "confirm" && live?.team) { refuse("blanket-on-team-ask", v.nonce); await nope("Genel onay bu soru için yok."); return; }
+      // "Onayla ve çalıştır": checked BEFORE anything is decided — no seal, not a Hermes shell call, a team-routed ask, switched off:
+      // nothing is approved.
+      const runPolicy = v.run ? loadPolicy({ home: deps.home }) : null;
+      if (v.run && (!live || live.team || !runOfferedFor(deps.ledger, home, runPolicy!, v.nonce, now))) {
+        refuse("run-not-available", v.nonce);
+        await nope("Burada çalıştırılamıyor (mühür yok, kapalı ya da takım onayı gerekiyor). Hiçbir şey onaylanmadı — onaylamak için diğer düğmeyi kullanın.");
+        return;
+      }
+      const blanket = v.blanket === "confirm";
+      const span = blanket ? standingSpanText(blanketSpanMs(loadPolicy({ home: deps.home }))) : yes && !live?.team ? v.span : undefined;
+      deps.ledger.append({ agent: "opengate", sessionId: "telegram-approval", eventType: "ApprovalDecision", payload: { nonce: v.nonce, decision: v.decision, via: "telegram", chat: chatLabel, ...(span ? { for: span } : {}), ...(blanket ? { blanket: true } : {}), ...(cq.from?.id !== undefined ? { from: cq.from.id } : {}), ...(member ? { member } : {}), ...(v.run ? { run: true } : {}), ...approvalDuties(deps.ledger, v.nonce, `telegram:${chatLabel ?? "chat"}`) } });
+      // "1 gün" / "7 gün": the grant is made from the fingerprint the gate recorded in this very request. A refusal (policy off,
+      // over the cap, no fingerprint) leaves the ordinary one-time approval and says so.
+      let grantNote = "";
+      if (blanket) {
+        const g = blanketFromRequest(deps.ledger, v.nonce, { via: "telegram", policy: loadPolicy({ home: deps.home }), now });
+        grantNote = g.ok ? ` · genel ${spanLabelTr(span!)}` : " · bir kez (genel onay verilmedi)";
+      } else if (span) {
+        const g = grantFromRequest(deps.ledger, v.nonce, parseStandingSpan(span) ?? 0, { via: "telegram", policy: loadPolicy({ home: deps.home }), now });
+        grantNote = g.ok ? ` · ${spanLabelTr(span)}` : " · bir kez (kalıcı onay verilmedi)";
+      }
       if (member && deps.team) {
         // The signed verdict goes to the hub now, so the button works without a separate `team hub watch`. Bounded: a slow hub
         // does not hold the loop, and the bridge retries on the next sync/watch anyway (the decision is already recorded).
-        await Promise.race([deps.team.forward().catch(() => {}), new Promise((r) => setTimeout(r, 10_000).unref())]);
+        await Promise.race([deps.team.forward(live?.hub).catch(() => {}), new Promise((r) => setTimeout(r, 10_000).unref())]);
       }
-      await nope(yes ? "Approved" : "Denied");
+      await nope(yes ? (v.run ? "Onaylandı — çalıştırılıyor" : `Approved${grantNote}`) : "Denied");
+      if (v.run && runPolicy) {
+        // The approval just written is spent by this run (or by the agent's retry if that got there first — never both).
+        const id8 = v.nonce.slice(0, 8);
+        const say = (text: string): Promise<unknown> => deps.api("sendMessage", { chat_id: pressedIn, text: redact(clip(text)) }).catch(() => {});
+        const pr = approveAndRun({ ledger: deps.ledger, home, nonce: v.nonce, policy: runPolicy, useMs: deferredWindowsFor(runPolicy).useMs, ...(deps.exec ? { exec: deps.exec } : {}) });
+        if (!pr.ok) await say(`⚠ ${id8} onaylandı ama burada çalıştırılmadı: ${pr.message}`);
+        else {
+          const told = pr.done.then((o) => say(runLine(id8, o))).then(() => undefined, () => undefined);
+          deps.onRun?.(told);
+        }
+      }
       if (live?.via === "secret-intake") await onIntakeDecision(intakeDeps(deps), v.nonce, v.decision);
-      await reconcileMessages(deps.ledger, deps.api, now).catch(() => 0);
+      await reconcileMessages(deps.ledger, deps.api, now, { reaskSecret: approvalSecret(deps.home) }).catch(() => 0);
       if (cq.message?.message_id) {
         await deps.api("editMessageReplyMarkup", { chat_id: pressedIn, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
       }
@@ -256,6 +389,13 @@ export async function handleUpdate(u: Update, deps: ChatDeps): Promise<void> {
     }
     // Secret intake first: while one is open, the text may be the secret and must never reach answer()/recall.
     if (await handleSecretMessage({ text: msg.text, ...(typeof msg.message_id === "number" ? { message_id: msg.message_id } : {}) }, intakeDeps(deps))) return;
+    // "güven" / "her şeye onay": the reply is the signed card, never an opened mode (trust-telegram.ts).
+    const routed = route(msg.text);
+    if (routed.kind === "trust" && routed.arg === "") {
+      const r = await issueTrustCard({ api: deps.api, ledger: deps.ledger, secret: approvalSecret(deps.home), chat: deps.chat, policy: loadPolicy({ home: deps.home }), now: deps.now?.() ?? Date.now() });
+      deps.ledger.append({ agent: "opengate", sessionId: "telegram", eventType: "ChatAnswered", payload: { kind: "trust", in: msg.text.length, out: 0, card: r.sent, ms: Date.now() - t0 } });
+      return;
+    }
     const { kind, reply } = answer(msg.text, deps);
     const out = redact(clip(reply));
     await deps.api("sendMessage", { chat_id: deps.chat, text: out });
@@ -281,7 +421,9 @@ export async function runChat(deps: ChatDeps & { once?: boolean; stop?: () => bo
       if (deps.once) return handled;
       await new Promise((r) => setTimeout(r, wait));
     }
-    try { await reconcileMessages(deps.ledger, deps.api, deps.now?.() ?? Date.now()); } catch { /* tidying is best effort */ }
+    try { await reconcileMessages(deps.ledger, deps.api, deps.now?.() ?? Date.now(), { reaskSecret: approvalSecret(deps.home) }); } catch { /* tidying is best effort */ }
+    // "Her şeye onay": the hourly digest, the 10-minute warning, the closing summary — and incident mode ends it (trust-notify.ts).
+    try { await trustTick({ ledger: deps.ledger, policy: loadPolicy({ home: deps.home }), api: deps.api, chat: deps.chat, secret: approvalSecret(deps.home), home: deps.home ?? opengateHome(), now: deps.now?.() ?? Date.now() }); } catch { /* best effort; the next pass tries again */ }
     for (const u of updates) {
       offset = Math.max(offset, u.update_id + 1);
       await handleUpdate(u, deps);

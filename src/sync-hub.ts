@@ -7,6 +7,7 @@ import { S3Hub } from "./sync-hub-s3.ts";
 import { WebDavHub } from "./sync-hub-webdav.ts";
 import { HttpHub } from "./sync-hub-http.ts";
 import { MAX_BLOB_BYTES } from "./sync-limits.ts";
+import type { Signer } from "./sync-hub-auth.ts";
 export { MAX_BLOB_BYTES } from "./sync-limits.ts";
 
 export type HubRecord = { seq: number; blob: Buffer };
@@ -34,6 +35,8 @@ export interface SyncHub {
   watch?(cursor: string | null, timeoutMs: number): Promise<{ cursor: string; changed: boolean }>;
   /** Admits a newly paired device to a hub that checks who calls it (server hub only). */
   authorize?(publicKey: string, name: string): Promise<void>;
+  /** Server hub only: the same hub, signing with another key (an invite's one-time key admitting a joiner's device). */
+  withIdentity?(signer: Signer): SyncHub;
 }
 
 export function validMailbox(token: string, name: string): void {

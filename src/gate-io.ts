@@ -71,6 +71,7 @@ export function buildOutput(
   _route?: { field: string; to: string },
   systemMessage?: string,
   updatedInput?: unknown,
+  advice?: string,
 ): GateOutput {
   // Fail-closed on the wire too (S-020): anything but allow/ask leaves as deny + exit 2.
   const wire = decision === "allow" || decision === "ask" ? decision : "deny";
@@ -81,6 +82,8 @@ export function buildOutput(
         hookEventName: "PreToolUse",
         permissionDecision: wire,
         permissionDecisionReason: reason,
+        // Failure immunity (advise mode): one line for the agent. Claude Code's documented PreToolUse field; not live-verified here.
+        ...(wire === "allow" && advice ? { additionalContext: advice } : {}),
         // Sealed resume: Claude Code runs the APPROVED input, not the retry's (sealed-resume.ts).
         ...(wire === "allow" && updatedInput && typeof updatedInput === "object" && !Array.isArray(updatedInput) ? { updatedInput } : {}),
       },

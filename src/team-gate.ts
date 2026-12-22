@@ -19,8 +19,13 @@ import { bridge } from "./team-bridge.ts";
 import type { TeamSeam } from "./telegram-chat.ts";
 import { readTeamPolicy, routeMatches, teamConfigFile, type TeamRoute } from "./team-policy-layer.ts";
 import type { SyncHub } from "./sync-hub.ts";
+import { DEFAULT_HUB, hubForDir, hubHome, hubMapFile, namedHubs } from "./team-hub-map.ts";
+import { openHub } from "./team-hubs.ts";
 
-export type TeamRouteHit = { route: TeamRoute; ruleId: string; local: boolean; unreachable: "deny" | "local" };
+export { raceTeamAndLocal, ruleKeysOf } from "./team-race.ts";
+
+/** `hub`: the NAMED hub that routed this ask (the project directory is mapped to it); absent = the default hub. */
+export type TeamRouteHit = { route: TeamRoute; ruleId: string; local: boolean; unreachable: "deny" | "local"; hub?: string };
 export type TeamGate = {
   /** null: this ask is not routed to the team. */
   route(ruleKeys: readonly string[], toolName: string): TeamRouteHit | null;
@@ -30,28 +35,38 @@ export type TeamGate = {
   fileDeferred(hit: TeamRouteHit, q: { nonce: string; toolName: string; summary: string; ttlMs: number }): Promise<void>;
 };
 
-/** Every name a rule goes by in a team policy's route/quorum: its reason text and the first 12 hex of its identity hash. */
-export function ruleKeysOf(rule: { reason?: string } | null, idHash: string | null): string[] {
-  return [...(rule?.reason ? [rule.reason] : []), ...(idHash ? [idHash.slice(0, 12)] : [])];
-}
-
-export function teamGateFor(home: string, ledger: Ledger, deps: { hub?: SyncHub; now?: () => Date; pollMs?: number } = {}): TeamGate | null {
-  if (!existsSync(teamConfigFile(home))) return null;
-  let ctx: Ctx | undefined;
-  const open = (): Ctx => (ctx ??= openTeam(home, ledger, { hub: deps.hub, now: deps.now }));
+export function teamGateFor(home: string, ledger: Ledger, deps: { hub?: SyncHub; hubFor?: (name: string) => SyncHub | undefined; now?: () => Date; pollMs?: number; cwd?: string } = {}): TeamGate | null {
+  const hasDefault = existsSync(teamConfigFile(home));
+  // A home with only NAMED hubs still has a gate when a directory is mapped to one (team-hub-map.ts).
+  if (!hasDefault && !existsSync(hubMapFile(home))) return null;
+  const ctxs = new Map<string, Ctx>();
+  const open = (name?: string): Ctx => {
+    const key = name ?? DEFAULT_HUB;
+    let c = ctxs.get(key);
+    if (!c) {
+      c = name === undefined ? openTeam(home, ledger, { hub: deps.hub, now: deps.now }) : openHub(home, name, ledger, { ...(deps.hubFor?.(name) ? { hub: deps.hubFor(name)! } : {}), ...(deps.now ? { now: deps.now } : {}) });
+      ctxs.set(key, c);
+    }
+    return c;
+  };
   return {
     route(ruleKeys, toolName) {
-      const p = readTeamPolicy(home);
-      if (p.state !== "ok" || !routeMatches(p.route, ruleKeys, toolName)) return null;
-      const r = p.route!;
-      const quorumRule = ruleKeys.find((k) => p.quorum?.rules?.[k] !== undefined);
-      const ruleId = quorumRule ?? ruleKeys.find((k) => r.rules?.includes(k)) ?? ruleKeys.at(-1) ?? "";
-      return { route: r, ruleId, local: r.local === true, unreachable: r.unreachable === "local" ? "local" : "deny" };
+      // The hub the working directory is mapped to speaks first (its approvers are the client's); then the default hub's route, as before.
+      const mapped = existsSync(hubMapFile(home)) ? hubForDir(home, deps.cwd ?? process.cwd()) : { state: "none" as const };
+      for (const name of [...(mapped.state === "hub" ? [mapped.name] : []), undefined]) {
+        const p = readTeamPolicy(hubHome(home, name));
+        if (p.state !== "ok" || !routeMatches(p.route, ruleKeys, toolName)) continue;
+        const r = p.route!;
+        const quorumRule = ruleKeys.find((k) => p.quorum?.rules?.[k] !== undefined);
+        const ruleId = quorumRule ?? ruleKeys.find((k) => r.rules?.includes(k)) ?? ruleKeys.at(-1) ?? "";
+        return { route: r, ruleId, local: r.local === true, unreachable: r.unreachable === "local" ? "local" : "deny", ...(name ? { hub: name } : {}) };
+      }
+      return null;
     },
     async decide(hit, q, budgetMs) {
       try {
         const ttlSec = Math.max(10, Math.ceil(budgetMs / 1000));
-        const approver: Approver = teamApprover(open(), { ruleId: hit.ruleId, ttlSec, timeoutMs: Math.max(1000, budgetMs - 1500), ...(deps.pollMs ? { pollMs: deps.pollMs } : {}) });
+        const approver: Approver = teamApprover(open(hit.hub), { ruleId: hit.ruleId, ttlSec, timeoutMs: Math.max(1000, budgetMs - 1500), ...(deps.pollMs ? { pollMs: deps.pollMs } : {}) });
         return await approver.ask({ ...q, summary: redact(q.summary) });
       } catch (e) {
         return { approved: false, via: "team-unreachable", detail: redact(e instanceof Error ? e.message : String(e)).slice(0, 200) };
@@ -59,24 +74,10 @@ export function teamGateFor(home: string, ledger: Ledger, deps: { hub?: SyncHub;
     },
     async fileDeferred(hit, q) {
       try {
-        await fileDeferred(open(), { nonce: q.nonce, toolName: q.toolName, summary: q.summary, ruleId: hit.ruleId, ttlSec: Math.max(30, Math.round(q.ttlMs / 1000)) });
+        await fileDeferred(open(hit.hub), { nonce: q.nonce, toolName: q.toolName, summary: q.summary, ruleId: hit.ruleId, ttlSec: Math.max(30, Math.round(q.ttlMs / 1000)) });
       } catch { /* the local request stands on its own */ }
     },
   };
-}
-
-/**
- * Team and local approver answer the same ask. An approval wins at once, and so does a real denial; an answer that is
- * not a verdict (the team unreachable, a local approver that errored) is set aside for the other side's answer.
- */
-export async function raceTeamAndLocal(team: Promise<Approval>, local: Promise<Approval>): Promise<{ answer: Approval; teamDown: boolean }> {
-  const noVerdict = (a: Approval): boolean => a.via === "team-unreachable" || a.via === "error" || a.via === "none";
-  let teamDown = false;
-  const t = team.then((a) => { if (a.via === "team-unreachable") teamDown = true; return a; });
-  const first = await Promise.race([t.then((a) => ({ a, i: 0 })), local.then((a) => ({ a, i: 1 }))]);
-  if (!noVerdict(first.a)) return { answer: first.a, teamDown };
-  const other = await (first.i === 0 ? local : t);
-  return { answer: noVerdict(other) ? (first.i === 0 ? other : first.a) : other, teamDown };
 }
 
 /**
@@ -84,13 +85,18 @@ export async function raceTeamAndLocal(team: Promise<Approval>, local: Promise<A
  * member and role as of the last sync (the hub re-checks the role when the verdict is signed), and a bridge pass that
  * signs the recorded decision and sends it to the hub. null when this home is in no team.
  */
-export function telegramTeamSeam(home: string, ledger: Ledger, deps: { hub?: SyncHub; now?: () => Date } = {}): TeamSeam | null {
-  if (!existsSync(teamConfigFile(home))) return null;
+export function telegramTeamSeam(home: string, ledger: Ledger, deps: { hub?: SyncHub; hubFor?: (name: string) => SyncHub | undefined; now?: () => Date } = {}): TeamSeam | null {
+  if (!existsSync(teamConfigFile(home)) && namedHubs(home).length === 0) return null;
+  // `hub`: the named hub an ask came from (its mirrored request carries the name); absent = the default hub.
+  const homeOf = (hub?: string): string | null => { try { return hubHome(home, hub); } catch { return null; } };
   return {
-    member() {
-      const me = (readView(home) as { me?: { name?: unknown; role?: unknown } } | null)?.me;
+    member(hub) {
+      const hh = homeOf(hub);
+      const me = (hh ? readView(hh) as { me?: { name?: unknown; role?: unknown } } | null : null)?.me;
       return me && typeof me.name === "string" && typeof me.role === "string" ? { name: me.name, role: me.role } : null;
     },
-    forward: () => bridge(openTeam(home, ledger, { hub: deps.hub, now: deps.now })),
+    forward: (hub) => !hub || hub === DEFAULT_HUB
+      ? bridge(openTeam(home, ledger, { hub: deps.hub, now: deps.now }))
+      : bridge(openHub(home, hub, ledger, { ...(deps.hubFor?.(hub) ? { hub: deps.hubFor(hub)! } : {}), ...(deps.now ? { now: deps.now } : {}) }), { hub }),
   };
 }

@@ -128,7 +128,7 @@ export function loadIdentity(home: string): Identity | null {
  * overwrite an existing identity: a replaced key silently orphans every
  * teammate's roster entry for you.
  */
-export function initIdentity(home: string, ledger: Ledger, name: string, sessionId = "manual"): Identity {
+export function initIdentity(home: string, ledger: Ledger, name: string, sessionId = "manual", opts: { roster?: boolean } = {}): Identity {
   if (!AGENT_NAME.test(name)) throw new Error(`invalid name '${name}' — lowercase letters, numbers, dots, underscores, dashes (max 40)`);
   if (loadIdentity(home)) throw new Error("a team identity already exists here — refusing to replace it (teammates' rosters point at its key)");
   const dir = teamDir(home);
@@ -142,7 +142,8 @@ export function initIdentity(home: string, ledger: Ledger, name: string, session
   writeFileSync(identityPath(home), JSON.stringify(meta, null, 2), { mode: 0o600 });
   chmodSync(identityPath(home), 0o600);
   ledger.append({ agent: "opengate", sessionId, eventType: "TeamIdentityCreated", payload: { name, fingerprint: meta.fingerprint } });
-  addMember(ledger, { name, publicKey: pub, roles: ["contributor", "curator"] }, sessionId);
+  // A named team hub's identity (several hubs in one home) is not a member of the memory-trust roster: the roster is keyed by name, so a second key under the same name would be refused.
+  if (opts.roster !== false) addMember(ledger, { name, publicKey: pub, roles: ["contributor", "curator"] }, sessionId);
   return { ...meta, privateKey };
 }
 

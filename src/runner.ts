@@ -48,6 +48,7 @@ import { summarize } from "./gate.ts";
 import { classifyFailure, type FailureKind } from "./lane-failure.ts";
 import { harnessByName } from "./adapters.ts";
 import { ReportStore } from "./reports.ts";
+import { claimStepLease, stepJobName, type StepLease } from "./step-lease.ts";
 import { WorkflowStore, renderWorkflow, type Lane, type StepKind, type Workflow, type WorkflowStep, isLane } from "./workflow.ts";
 
 // ── lane resolution ──────────────────────────────────────────────────────────
@@ -699,7 +700,7 @@ export function judgeSsh(deps: RunDeps, wf: Workflow, step: WorkflowStep, plan: 
 
 // ── step execution ───────────────────────────────────────────────────────────
 
-type Outcome = { state: "done" | "abandoned"; spawned: boolean; failure: boolean; line: string };
+type Outcome = { state: "done" | "abandoned"; spawned: boolean; failure: boolean; line: string; /** Another runner holds this step's job lease: nothing was started or closed. */ held?: boolean };
 
 /** Two-state close, abandoned half: a reason, receipted, then the step is closed. */
 function abandonStep(deps: RunDeps, wf: Workflow, step: WorkflowStep, reason: string, extra: Record<string, unknown> = {}): void {
@@ -729,6 +730,20 @@ function providerLock(policy: Policy, lane: Lane, usage: LaneUsage | null): { ex
  * `abandoned` with the reason (non-zero exit, provider lock, ssh gate).
  */
 async function executeStep(deps: RunDeps, wf: Workflow, step: WorkflowStep, argv: string[], ssh: SshPlan | null, parallel: boolean): Promise<Outcome> {
+  // One worker per step (job-lease.ts): a second runner on the same workflow leaves a step alone that another one is running.
+  const claim = await claimStepLease(deps.ledger, { workflowId: wf.id, step: step.idx, sessionId: wf.sessionId });
+  if (!claim.ok) return { state: "abandoned", spawned: false, failure: false, held: true, line: `  ${step.idx}. left alone — ${redact(claim.message)}` };
+  let outcome = "error";
+  try {
+    const o = await executeStepLeased(deps, wf, step, argv, ssh, parallel, claim.lease);
+    outcome = o.state === "done" ? "done" : o.failure ? "failed" : "abandoned";
+    return o;
+  } finally {
+    claim.lease.release(outcome);
+  }
+}
+
+async function executeStepLeased(deps: RunDeps, wf: Workflow, step: WorkflowStep, argv: string[], ssh: SshPlan | null, parallel: boolean, lease: StepLease): Promise<Outcome> {
   const lane = step.lane as Lane;
   const tag = `  ${step.idx}.`;
 
@@ -786,6 +801,8 @@ async function executeStep(deps: RunDeps, wf: Workflow, step: WorkflowStep, argv
     ...(timedOut ? { timed_out: true, timeout_sec: timeoutSec } : {}),
     ...(wt ? worktreeEvidence(git, wt) : {}),
     ...(ssh ? { host: ssh.host } : {}),
+    // The fencing token of the step's job lease (`lease_lost`: a heartbeat was refused — another worker may own the step now).
+    ...(lease.generation !== null ? { lease: { job: stepJobName(wf.id, step.idx), generation: lease.generation, ...(lease.lost() ? { lost: true } : {}) } } : {}),
   };
   let failure: FailureKind | null = null;
   let close: { state: "done"; evidence: Record<string, unknown> } | { state: "abandoned"; reason: string };
@@ -1005,6 +1022,7 @@ export async function runWorkflow(deps: RunDeps, id: number, opts: RunOpts = {})
     }
     const { idx, outcome } = await Promise.race(inFlight.values());
     inFlight.delete(idx);
+    if (outcome.held) noted.add(idx); // not ours to run now; do not pick it up again in this run
     if (outcome.spawned) ran++;
     else skipped++;
     lines.push(outcome.line);

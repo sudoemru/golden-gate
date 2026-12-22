@@ -56,7 +56,7 @@ test("direct mode: both chats get the message; the SECOND chat can answer; the f
   const dec = l.database.prepare("SELECT payload FROM events WHERE event_type='ApprovalDecision'").all() as Array<{ payload: string }>;
   l.close();
   assert.equal(dec.length, 1);
-  assert.deepEqual({ ...JSON.parse(dec[0]!.payload), nonce: "x" }, { nonce: "x", decision: "approve", via: "telegram", chat: "second", from: 5 });
+  assert.deepEqual({ ...JSON.parse(dec[0]!.payload), nonce: "x" }, { nonce: "x", decision: "approve", via: "telegram", chat: "second", from: 5, requested_by: null, approved_by: "telegram:second", self: false });
 });
 
 test("direct mode: a chat that is not one of ours cannot answer; silence is a deny and both messages expire", async () => {

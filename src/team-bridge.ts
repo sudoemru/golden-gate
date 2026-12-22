@@ -41,14 +41,14 @@ function writeBridge(home: string, b: Bridge, now: number): void {
   writeFileAtomic(bridgeFile(home), JSON.stringify(b), 0o600);
 }
 
-export type MirrorNotice = { nonce: string; toolName: string; summary: string; reason: string; cmdHash: string; expiresAt: number; harness: string };
+export type MirrorNotice = { hub?: string; nonce: string; toolName: string; summary: string; reason: string; cmdHash: string; expiresAt: number; harness: string };
 
 /** Records one team ask as a local approval request. Idempotent: the nonce is derived from the ask. */
-export function mirrorOne(ledger: Ledger, c: Pick<Ctx, "cfg">, a: PendingAsk): MirrorNotice | null {
+export function mirrorOne(ledger: Ledger, c: Pick<Ctx, "cfg">, a: PendingAsk, hub?: string): MirrorNotice | null {
   const nonce = teamNonce(c.cfg.teamId, a.requestId);
   const expiresAt = Date.now() + Math.max(0, a.ttlSec - a.ageSec) * 1000; // remaining life, measured on the team's clock
   const summary = redact(a.summary).slice(0, 400);
-  const reason = redact(`Team approval for ${a.requester.name} (${a.have}/${a.needed} so far)`).slice(0, 300);
+  const reason = redact(`Team approval${hub ? ` [hub ${hub}]` : ""} for ${a.requester.name} (${a.have}/${a.needed} so far)`).slice(0, 300);
   const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
   const seen = (ledger.database.prepare("SELECT payload FROM events WHERE ts >= ? AND event_type = 'ApprovalRequested' AND payload LIKE ?").all(since, `%${nonce}%`) as Array<{ payload: string | null }>)
     .some((r) => { try { return (JSON.parse(r.payload ?? "{}") as { nonce?: string }).nonce === nonce; } catch { return false; } });
@@ -56,14 +56,14 @@ export function mirrorOne(ledger: Ledger, c: Pick<Ctx, "cfg">, a: PendingAsk): M
   const cmdHash = commandHash(a.toolName, summary);
   ledger.append({
     agent: "opengate", sessionId: "team-approval", eventType: "ApprovalRequested", toolName: a.toolName, cwd: null,
-    payload: { via: "panel", team: true, teamRequestId: a.requestId, requester: a.requester.name, nonce, expiresAt, toolName: a.toolName, summary, reason, cmdHash, harness: "team" },
+    payload: { via: "panel", team: true, ...(hub ? { hub } : {}), teamRequestId: a.requestId, requester: a.requester.name, nonce, expiresAt, toolName: a.toolName, summary, reason, cmdHash, harness: "team" },
   });
-  return { nonce, toolName: a.toolName, summary, reason, cmdHash, expiresAt, harness: "team" };
+  return { ...(hub ? { hub } : {}), nonce, toolName: a.toolName, summary, reason, cmdHash, expiresAt, harness: "team" };
 }
 
 export type BridgeResult = { mirrored: number; forwarded: number; closed: number; settled: number; notified: number; errors: string[] };
 
-export async function bridge(c: Ctx, opts: { st?: TeamState; notify?: (n: MirrorNotice) => Promise<unknown> } = {}): Promise<BridgeResult> {
+export async function bridge(c: Ctx, opts: { st?: TeamState; /** Name of the named hub `c` is (labels what is mirrored); absent = the default hub. */ hub?: string; notify?: (n: MirrorNotice) => Promise<unknown> } = {}): Promise<BridgeResult> {
   const out: BridgeResult = { mirrored: 0, forwarded: 0, closed: 0, settled: 0, notified: 0, errors: [] };
   const nowMs = c.now().getTime();
   let st = opts.st ?? await loadState(c);
@@ -98,7 +98,7 @@ export async function bridge(c: Ctx, opts: { st?: TeamState; notify?: (n: Mirror
   if (mayAnswer) {
     for (const a of pending) {
       if (a.mine || a.answered) continue;
-      const n = mirrorOne(c.ledger, c, a);
+      const n = mirrorOne(c.ledger, c, a, opts.hub);
       b.in[teamNonce(c.cfg.teamId, a.requestId)] ??= { requestId: a.requestId, exp: Date.now() + Math.max(0, a.ttlSec - a.ageSec) * 1000 };
       if (!n) continue;
       out.mirrored++;

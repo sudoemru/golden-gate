@@ -26,6 +26,10 @@ import { newToken, tokenMatches } from "./panel.ts";
 import { approvalChats, makeApi, type Api, type TelegramEnv } from "./approver-telegram.ts";
 import { randomInt } from "node:crypto";
 import { approvalSecret, signCallback, verifyCallback } from "./approval-sign.ts";
+import { grantFromRequest } from "./standing.ts";
+import { BUTTON_SPANS } from "./standing.ts";
+import { parseStandingSpan, standingEnabled, standingMaxMs } from "./approval-ttl.ts";
+import { loadPolicy } from "./policy.ts";
 import { MAX_WEB_FAILURES, liveApprovals, noteWebRefused, webFailures, shown } from "./approval-state.ts";
 import { totpCheck, totpConfigured } from "./totp.ts";
 import { markPresence } from "./approver-panel.ts";
@@ -115,12 +119,16 @@ export function aggregateCoverage(rows: ReadonlyArray<{ agent: string; covered: 
 /** Pending asks from every channel, each with its signed buttons. The signature is minted here, per request, from the local secret. */
 export function pendingView(ledger: Ledger, home: string, now: number): unknown[] {
   const secret = approvalSecret(home);
+  let spans: Array<"1d" | "7d"> = [];
+  try { const pol = loadPolicy({ home }); spans = standingEnabled(pol) ? BUTTON_SPANS.filter((x) => (parseStandingSpan(x) ?? Infinity) <= standingMaxMs(pol)) : []; } catch { spans = []; }
   return liveApprovals(ledger, now).map((a) => {
     const rec = { nonce: a.nonce, cmdHash: a.cmdHash, expiresAt: a.expiresAt };
     return {
       nonce: a.nonce, id8: a.nonce.slice(0, 8), via: a.via, askedAt: a.askedAt, expiresAt: a.expiresAt, ...shown(a),
       team: a.team === true,
       ...(a.team ? {} : { approve: signCallback(secret, rec, "approve"), deny: signCallback(secret, rec, "deny") }),
+      // 1 gün / 7 gün (standing.ts): only for an ask that carries the gate's fingerprint, and only what the policy's cap allows.
+      ...(!a.team && a.standing && spans.length ? { approveFor: Object.fromEntries(spans.map((sp) => [sp, signCallback(secret, rec, "approve", sp)])) } : {}),
     };
   });
 }
@@ -198,11 +206,16 @@ export function decide(ledger: Ledger, home: string, input: { data?: unknown; co
       }
     }
   }
-  const mine = ledger.append({ agent: "opengate", sessionId: "live-approval", eventType: "ApprovalDecision", payload: { nonce: v.nonce, decision: v.decision, via } }).id;
+  const mine = ledger.append({ agent: "opengate", sessionId: "live-approval", eventType: "ApprovalDecision", payload: { nonce: v.nonce, decision: v.decision, via, ...(v.span ? { for: v.span } : {}) } }).id;
   // First answer wins: two surfaces can both pass the liveness check in the same instant. The earliest row is the verdict.
   const first = ledger.database.prepare("SELECT id FROM events WHERE event_type = 'ApprovalDecision' AND payload LIKE ? ORDER BY id LIMIT 1").get(`%"nonce":"${v.nonce}"%`) as { id: number } | undefined;
   if (first && first.id !== mine) return { status: 409, body: { ok: false, message: "Someone answered first — that answer stands." } };
-  return { status: 200, body: { ok: true, message: `${v.decision === "approve" ? "Approved once" : "Denied"}: ${redact(live.toolName)} (${v.nonce.slice(0, 8)})` } };
+  let standingNote = "";
+  if (v.span) {
+    const g = grantFromRequest(ledger, v.nonce, parseStandingSpan(v.span) ?? 0, { via: "panel", policy: loadPolicy({ home }), now });
+    standingNote = g.ok ? ` — standing grant ${g.grant.id} for ${v.span} (opengate grants / revoke)` : ` — ${g.message}`;
+  }
+  return { status: 200, body: { ok: true, message: `${v.decision === "approve" ? (v.span && standingNote.includes("standing grant") ? "Approved" : "Approved once") : "Denied"}: ${redact(live.toolName)} (${v.nonce.slice(0, 8)})${standingNote}` } };
 }
 
 const loopbackHost = (h: string): boolean => /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/.test(h);

@@ -35,6 +35,8 @@ export const ANCHOR_MIN_CHARS = 6;
 const TOP_MISSED = 5;
 
 export type HintUsage = {
+  /** Prompts in the window (readable `UserPromptSubmit` events): what the hint could have spoken on. */
+  prompts: number;
   hints: { pointer: number; facts: number; sessions: number };
   /** Pointer-mode turns, and how many of them the agent recalled in. */
   pointer: { turns: number; recalled: number };
@@ -112,6 +114,7 @@ function whyNames(toolName: string | null, input: unknown, id: number): boolean 
 /** Events in id order. `factText` answers for retired facts too (`MemoryStore.get`). */
 export function hintUsage(events: LedgerEvent[], factText: (id: number) => string | null): HintUsage {
   const u: HintUsage = {
+    prompts: 0,
     hints: { pointer: 0, facts: 0, sessions: 0 },
     pointer: { turns: 0, recalled: 0 },
     facts: { handed: 0, pulled: 0, echoed: 0, noTrace: 0, cannotTell: 0 },
@@ -149,6 +152,7 @@ export function hintUsage(events: LedgerEvent[], factText: (id: number) => strin
 
     if (e.eventType === "UserPromptSubmit") {
       close(s.turn);
+      u.prompts++;
       // A prompt kept only as a truncation head cannot rule out that the operator typed a term.
       promptWhole.set(e.sessionId, typeof p.prompt === "string");
       s.turn = { hint: "none", pointerRecalled: false, handed: [], tools: 0 };

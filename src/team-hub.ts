@@ -17,7 +17,7 @@
  *                quorum from the owner's policy. Each member computes the verdict itself.
  */
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, randomUUID, sign, verify } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { AGENT_NAME } from "./agents.ts";
 import type { Approval, Approver } from "./approver.ts";
@@ -33,6 +33,11 @@ import { EMPTY_PROJECTION, policyChanges, projectionOfText, writeFileAtomic, typ
 import { seal, unseal } from "./crypto.ts";
 import { fingerprintOf, initIdentity, loadIdentity, type Identity } from "./team.ts";
 import { teamConfigFile, teamHubDir, teamPolicyFile, verifyOwnerSig, type SignedTeamPolicy, type TeamPolicyBody, type TeamRoute } from "./team-policy-layer.ts";
+import {
+  applyToFile, inspectFile, projectDir, readRulesState, rulesBodyProblem, rulesSkipped, setRulesSkipFlag, targetsOf, teamRulesFile, teamRulesStateFile,
+  type FileOutcome, type FileState, type RulesLang, type RulesPrecedence, type RulesSpec, type RulesState, type RulesTarget, type SignedTeamRules, type TeamRulesBody,
+} from "./team-rules.ts";
+import { homedir } from "node:os";
 
 /** `approver` is the pre-r6 name for `admin` (team-roles.ts): old op logs replay unchanged. */
 export type TeamRole = "owner" | "admin" | "approver" | "member" | "viewer";
@@ -120,14 +125,14 @@ async function publish(c: Ctx, kind: Kind, body: unknown | null, extra: { epoch?
 // ── create / invite / join ───────────────────────────────────────────────────
 
 const ID_RE = /^[a-z0-9][a-z0-9._-]{0,39}$/;
-function ensureIdentity(home: string, ledger: Ledger, name: string): Identity {
+function ensureIdentity(home: string, ledger: Ledger, name: string, roster?: boolean): Identity {
   if (!AGENT_NAME.test(name)) throw new Error(`invalid name '${name}'`);
-  return loadIdentity(home) ?? initIdentity(home, ledger, name, SESSION);
+  return loadIdentity(home) ?? initIdentity(home, ledger, name, SESSION, roster === false ? { roster: false } : {});
 }
 
-export async function createTeam(home: string, ledger: Ledger, input: { hub: string; name: string; device?: string; hubImpl?: SyncHub; now?: () => Date }): Promise<Ctx> {
+export async function createTeam(home: string, ledger: Ledger, input: { hub: string; name: string; device?: string; hubImpl?: SyncHub; now?: () => Date; roster?: boolean }): Promise<Ctx> {
   if (loadConfig(home)) throw new Error("this home is already in a team");
-  const id = ensureIdentity(home, ledger, input.name);
+  const id = ensureIdentity(home, ledger, input.name, input.roster);
   const x = deviceX25519(home, ledger);
   const teamId = randomBytes(8).toString("hex");
   const device = input.device ?? "main";
@@ -136,12 +141,32 @@ export async function createTeam(home: string, ledger: Ledger, input: { hub: str
   const key = randomBytes(32);
   saveKeys(home, new Map([[1, key]]));
   const c: Ctx = { home, ledger, hub: input.hubImpl ?? hubFromAddress(input.hub, undefined, { home }), cfg, id, x, now: input.now ?? (() => new Date()) };
-  await publish(c, "op", { op: "genesis", team: teamId, owner: { name: input.name, device, edPub: id.publicKey, xPub: x.publicKey } }, { epoch: 1 });
+  try {
+    await publish(c, "op", { op: "genesis", team: teamId, owner: { name: input.name, device, edPub: id.publicKey, xPub: x.publicKey } }, { epoch: 1 });
+  } catch (err) {
+    // A hub that refuses this device (a server hub it is not authorized on yet) must not leave a team behind that blocks the retry.
+    rmSync(teamConfigFile(home), { force: true }); rmSync(keysFile(home), { force: true });
+    throw err;
+  }
   receipt(c, "TeamCreated", { teamId, owner: input.name, ownerFp: id.fingerprint, hub: redact(input.hub) });
   return c;
 }
 
 export type InviteCode = { v: 1; t: string; o: string; on: string; h: string; i: string; p: string; k: string; r: TeamRole; x: string; s: string; rp?: string };
+
+/**
+ * Owner only: `createInvite`, and on a server hub (`opengate hub serve`) first admit the invite's own one-time key there, so the
+ * joiner needs nothing but the hub URL and this code: no shell on the hub host and no round trip with the operator (joinTeam uses
+ * that key once to admit the joiner's device; the server refuses a second admission by the same invite key).
+ */
+export async function createInviteOnHub(c: Ctx, opts: { role?: TeamRole; ttlHours?: number } = {}): Promise<string> {
+  const text = createInvite(c, opts);
+  if (c.hub.authorize) {
+    const code = parseInvite(text);
+    try { await c.hub.authorize(code.p, `invite-${code.i}`); } catch (err) { throw new Error(`the invite was issued but the hub did not admit its key, so a joiner could not reach the hub: ${(err as Error).message}`); }
+  }
+  return text;
+}
 
 /** Owner only. The code carries a one-time ed25519 key: whoever holds it can ask ONCE, as the stated role, until it expires. */
 export function createInvite(c: Ctx, opts: { role?: TeamRole; ttlHours?: number } = {}): string {
@@ -173,20 +198,32 @@ export function parseInvite(text: string): InviteCode {
 }
 
 /** Joiner side: writes a signed join request (public keys only) into the joiner's own hub directory. */
-export async function joinTeam(home: string, ledger: Ledger, inviteText: string, input: { name: string; device?: string; hub?: string; hubImpl?: SyncHub; now?: () => Date }): Promise<Ctx> {
+export async function joinTeam(home: string, ledger: Ledger, inviteText: string, input: { name: string; device?: string; hub?: string; hubImpl?: SyncHub; now?: () => Date; roster?: boolean }): Promise<Ctx> {
   if (loadConfig(home)) throw new Error("this home is already in a team");
   const code = parseInvite(inviteText);
   const now = input.now ?? (() => new Date());
   if (Date.parse(code.x) < now().getTime()) throw new Error("invite code has expired");
-  const id = ensureIdentity(home, ledger, input.name);
+  const id = ensureIdentity(home, ledger, input.name, input.roster);
   const x = deviceX25519(home, ledger);
   const device = input.device ?? "main";
   const cfg: TeamConfig = { v: 1, teamId: code.t, ownerFp: fingerprintOf(code.o), ownerPub: code.o, ownerName: code.on, hub: input.hub ?? code.h, createdAt: now().toISOString(), self: { name: input.name, device }, ...(code.rp ? { rootFp: fingerprintOf(code.rp), rootPub: code.rp } : {}) };
   writeJson(teamConfigFile(home), cfg);
   const c: Ctx = { home, ledger, hub: input.hubImpl ?? hubFromAddress(cfg.hub, undefined, { home }), cfg, id, x, now };
   const fields = { team: code.t, inviteId: code.i, edPub: id.publicKey, xPub: x.publicKey, name: input.name, device };
-  const proof = sign(null, Buffer.from(canonicalJson(fields), "utf8"), createPrivateKey({ key: Buffer.from(code.k, "base64"), format: "der", type: "pkcs8" })).toString("base64");
-  await publish(c, "join", null, { hdr: { ...fields, proof } });
+  const inviteKey = createPrivateKey({ key: Buffer.from(code.k, "base64"), format: "der", type: "pkcs8" });
+  const proof = sign(null, Buffer.from(canonicalJson(fields), "utf8"), inviteKey).toString("base64");
+  try {
+    try { await publish(c, "join", null, { hdr: { ...fields, proof } }); } catch (err) {
+      // A server hub that has not seen this device: the invite's own key (admitted by the owner's `createInviteOnHub`) admits it, once.
+      const asInvite = c.hub.withIdentity?.({ publicKey: code.p, privateKey: inviteKey });
+      if (!asInvite?.authorize || !/refused this device/.test((err as Error).message)) throw err;
+      await asInvite.authorize(id.publicKey, input.name);
+      await publish(c, "join", null, { hdr: { ...fields, proof } });
+    }
+  } catch (err) {
+    rmSync(teamConfigFile(home), { force: true }); // a refused join leaves nothing that blocks the retry
+    throw err;
+  }
   receipt(c, "TeamJoinRequested", { teamId: code.t, inviteId: code.i, owner: code.on, ownerFp: cfg.ownerFp });
   return c;
 }
@@ -199,12 +236,15 @@ export type AskInfo = { requestId: string; requester: { name: string; fp: string
 export type ApprInfo = { requestId: string; askHash: string; approved: boolean; ts: string; by: MemberInfo };
 export type Refusal = { reason: string; kind: string; author: string; seq: number };
 export type PolicyInfo = { version: number; hash: string; body: TeamPolicyBody; sig: string; ts: string };
+/** Owner-signed team rules (team-rules.ts). Carried in a `policy`-kind record whose sealed body is `{ rules }`, so a client that predates them refuses it as a bad policy and keeps reading the owner log. */
+export type RulesInfo = { version: number; sha256: string; body: TeamRulesBody; sig: string; ts: string };
 
 export type TeamState = {
   members: MemberInfo[];
   revoked: RevokedInfo[];
   epoch: number;
   policy: PolicyInfo | null;
+  rules: RulesInfo | null;
   asks: AskInfo[];
   apprs: ApprInfo[];
   acks: Array<{ fp: string; name: string; version: number; ts: string }>;
@@ -254,7 +294,7 @@ function openBody(rec: Rec, key: Buffer | undefined): Record<string, unknown> | 
 
 export async function loadState(c: Ctx): Promise<TeamState> {
   const fetched = await fetchAll(c);
-  const st: TeamState = { members: [], revoked: [], epoch: 0, policy: null, asks: [], apprs: [], acks: [], receipts: [], ownerHeads: {}, owner: { fp: c.cfg.ownerFp, pub: c.cfg.ownerPub, name: c.cfg.ownerName }, transfers: [], stats: new Map(), lastSeen: new Map(), pendingJoins: [], refused: [], gaps: [], haveKey: false };
+  const st: TeamState = { members: [], revoked: [], epoch: 0, policy: null, rules: null, asks: [], apprs: [], acks: [], receipts: [], ownerHeads: {}, owner: { fp: c.cfg.ownerFp, pub: c.cfg.ownerPub, name: c.cfg.ownerName }, transfers: [], stats: new Map(), lastSeen: new Map(), pendingJoins: [], refused: [], gaps: [], haveKey: false };
   const myFp = c.id.fingerprint;
   const keys = loadKeys(c.home);
   const refuse = (reason: string, rec: Rec): void => { st.refused.push({ reason, kind: rec.kind, author: rec.author, seq: rec.seq }); };
@@ -271,6 +311,7 @@ export async function loadState(c: Ctx): Promise<TeamState> {
   const members = new Map<string, MemberInfo>();
   const revoked = new Map<string, RevokedInfo>();
   let lastVersion = 0;
+  let lastRulesVersion = 0;
   let learned = false;
   const hw = readJson<{ hw?: Record<string, { seq: number; hash: string }> }>(cursorFile(c.home), {}).hw ?? {};
   // Phase A (no decryption needed): who are the owners, in order? A handover record carries the signed acceptance in its
@@ -320,6 +361,15 @@ export async function loadState(c: Ctx): Promise<TeamState> {
       allOwnerOk.push(r);
       const body = openBody(r, keys.get(r.epoch ?? -1));
       if (!body) { refuse("undecryptable", r); continue; }
+      if (r.kind === "policy" && body.rules !== undefined) {
+        const rb = body.rules as SignedTeamRules | undefined;
+        const bad = !rb?.body || typeof rb.sig !== "string" || rb.body.teamId !== c.cfg.teamId || !Number.isSafeInteger(rb.body.version) || rb.body.version <= lastRulesVersion
+          || rulesBodyProblem(rb.body) !== null || !verifyOwnerSig(cur.pub, rb.body, rb.sig);
+        if (bad) { refuse("bad-rules", r); continue; }
+        lastRulesVersion = rb!.body.version;
+        st.rules = { version: rb!.body.version, sha256: createHash("sha256").update(rb!.body.text).digest("hex"), body: rb!.body, sig: rb!.sig, ts: r.ts };
+        continue;
+      }
       if (r.kind === "policy") {
         const b = body as unknown as SignedTeamPolicy;
         const pb = b.body;
@@ -364,7 +414,7 @@ export async function loadState(c: Ctx): Promise<TeamState> {
   const tail = chain.at(-1)!;
   st.owner = { fp: tail, pub: tail === root.fp ? root.pub : members.get(tail)?.edPub ?? "", name: members.get(tail)?.name ?? c.cfg.ownerName };
   // the owner this device pinned must sit on the chain from the root, or the chain is not the one it was invited to
-  if (!chain.includes(c.cfg.ownerFp)) { st.gaps.push(`the pinned owner is not on the owner chain from the team root: roster NOT trusted`); members.clear(); st.policy = null; }
+  if (!chain.includes(c.cfg.ownerFp)) { st.gaps.push(`the pinned owner is not on the owner chain from the team root: roster NOT trusted`); members.clear(); st.policy = null; st.rules = null; }
   st.members = [...members.values()];
   st.revoked = [...revoked.values()];
 
@@ -460,7 +510,7 @@ function wrapsFor(c: Ctx, m: { fp: string; xPub: string }, epochs: number[]): Wr
 
 export type SyncResult = {
   admitted: string[]; joinsRefused: number; keysHeld: number[]; epoch: number; members: number;
-  policyApplied: { version: number; loosened: string[]; tightened: string[] } | null; refused: Record<string, number>; gaps: string[]; pendingJoin: boolean;
+  policyApplied: { version: number; loosened: string[]; tightened: string[] } | null; rules: RulesSyncResult | null; refused: Record<string, number>; gaps: string[]; pendingJoin: boolean;
 };
 
 async function admitJoins(c: Ctx, st: TeamState): Promise<{ admitted: string[]; refused: number }> {
@@ -664,6 +714,154 @@ function applyPolicy(c: Ctx, st: TeamState): SyncResult["policyApplied"] {
   return { version: p.version, loosened: changes.loosened, tightened: changes.tightened };
 }
 
+// ── team rules (owner-signed CLAUDE.md / AGENTS.md block; the file side is team-rules.ts) ──────────────────────────────
+
+const sha256Hex = (s: string): string => createHash("sha256").update(s).digest("hex");
+
+async function signAndPublishRules(c: Ctx, build: (version: number) => TeamRulesBody): Promise<{ version: number; body: TeamRulesBody }> {
+  const st = await loadState(c);
+  const body = build((st.rules?.version ?? 0) + 1);
+  const problem = rulesBodyProblem(body);
+  if (problem) throw new Error(problem);
+  const sig = sign(null, Buffer.from(canonicalJson(body), "utf8"), c.id.privateKey).toString("base64");
+  await publish(c, "policy", { rules: { body, sig } satisfies SignedTeamRules }, { epoch: st.epoch });
+  return { version: body.version, body };
+}
+
+/** Owner only. Signs the next rules version and puts it on the hub sealed to the members, like `publishPolicy`. */
+export async function publishRules(c: Ctx, input: { text: string; target?: RulesTarget; precedence?: RulesPrecedence; lang?: RulesLang }): Promise<{ version: number; sha256: string; bytes: number }> {
+  if (!isOwner(c)) throw new Error("only the owner can publish team rules");
+  const { version, body } = await signAndPublishRules(c, (v) => ({ teamId: c.cfg.teamId, version: v, text: input.text, target: input.target ?? "user", precedence: input.precedence ?? "below-repo", lang: input.lang ?? "en", ts: c.now().toISOString() }));
+  const sha256 = sha256Hex(body.text);
+  receipt(c, "RulesPublished", { version, sha256, bytes: Buffer.byteLength(body.text, "utf8"), target: body.target, precedence: body.precedence, lang: body.lang });
+  return { version, sha256, bytes: Buffer.byteLength(body.text, "utf8") };
+}
+
+/** Owner only. A signed, empty "withdrawn" object: members take the block out on their next sync. */
+export async function withdrawRules(c: Ctx): Promise<{ version: number }> {
+  if (!isOwner(c)) throw new Error("only the owner can remove team rules");
+  const cur = (await loadState(c)).rules;
+  if (!cur || cur.body.withdrawn) throw new Error("there are no team rules to remove");
+  const { version } = await signAndPublishRules(c, (v) => ({ teamId: c.cfg.teamId, version: v, text: "", target: cur.body.target, precedence: cur.body.precedence, lang: cur.body.lang, withdrawn: true, ts: c.now().toISOString() }));
+  receipt(c, "RulesWithdrawn", { version, previous: cur.version });
+  return { version };
+}
+
+export type RulesShown = { version: number; signer: string; signedAt: string; sha256: string; text: string; target: RulesTarget; precedence: RulesPrecedence; lang: RulesLang; withdrawn: boolean };
+export async function showRules(c: Ctx): Promise<RulesShown | null> {
+  const st = await loadState(c);
+  const r = st.rules;
+  if (!r) return null;
+  return { version: r.version, signer: st.owner.name, signedAt: r.body.ts, sha256: r.sha256, text: r.body.text, target: r.body.target, precedence: r.body.precedence, lang: r.body.lang, withdrawn: r.body.withdrawn === true };
+}
+
+const ownerKeysOf = (c: Ctx): string[] => [c.cfg.ownerPub, rootOf(c.cfg).pub, ...(c.cfg.ownerHistory ?? [])];
+/** The signed copy this device keeps, re-verified on every read (like policy.signed.json): an edited copy is no copy. */
+function localRules(c: Ctx): SignedTeamRules | null {
+  const cur = readJson<SignedTeamRules | null>(teamRulesFile(c.home), null);
+  if (!cur?.body || typeof cur.sig !== "string" || cur.body.teamId !== c.cfg.teamId || rulesBodyProblem(cur.body) !== null) return null;
+  return ownerKeysOf(c).some((k) => verifyOwnerSig(k, cur.body, cur.sig)) ? cur : null;
+}
+const specOf = (c: Ctx, b: TeamRulesBody): RulesSpec => ({ v: b.version, hub: c.cfg.teamId, text: b.text, lang: b.lang, precedence: b.precedence });
+
+export type RulesSyncOpts = { userHome?: string; dir?: string };
+export type RulesSyncResult = { version: number; withdrawn: boolean; files: FileOutcome[]; pendingProject: boolean; refused: string | null };
+
+/** Member side of `sync`: verify (done at replay), never go back a version, then bring the target files in line. Never throws into sync. */
+function applyRules(c: Ctx, st: TeamState, opts: RulesSyncOpts): RulesSyncResult | null {
+  const local = localRules(c);
+  const state = readRulesState(c.home, c.cfg.teamId);
+  const have = Math.max(local?.body.version ?? 0, state?.version ?? 0);
+  let eff = local;
+  let refused: string | null = null;
+  const stateBase = (): RulesState => state ?? { v: 1, teamId: c.cfg.teamId, version: 0, sha256: "", withdrawn: false, target: "user", precedence: "below-repo", projects: [], files: {} };
+  if (st.rules) {
+    if (st.rules.version < have) {
+      refused = "rollback";
+      const key = `${st.rules.version}<${have}`;
+      if (state?.refusedAt !== key) {
+        receipt(c, "RulesRefused", { reason: "rollback", hubVersion: st.rules.version, haveVersion: have });
+        writeJson(teamRulesStateFile(c.home), { ...stateBase(), refusedAt: key });
+      }
+    } else if (st.rules.version > (local?.body.version ?? 0) || !local) {
+      writeFileAtomic(teamRulesFile(c.home), JSON.stringify({ body: st.rules.body, sig: st.rules.sig } satisfies SignedTeamRules), 0o600);
+      eff = { body: st.rules.body, sig: st.rules.sig };
+    }
+  }
+  if (!eff) return refused ? { version: 0, withdrawn: false, files: [], pendingProject: false, refused } : null;
+  const b = eff.body;
+  let projects = [...(state?.projects ?? [])];
+  if (opts.dir) {
+    try { const d = projectDir(opts.dir); if (!projects.includes(d)) projects.push(d); } catch (e) { receipt(c, "RulesApplyFailed", { dir: opts.dir, detail: (e as Error).message.slice(0, 200) }); refused = refused ?? "bad-dir"; }
+  }
+  const userHome = opts.userHome ?? process.env.HOME ?? homedir();
+  const files: Record<string, FileState> = { ...(state?.files ?? {}) };
+  const outcomes: FileOutcome[] = [];
+  const sha = b.withdrawn ? "" : sha256Hex(b.text);
+  const spec = b.withdrawn ? null : specOf(c, b);
+  // This device opted out (`rules skip on`): nothing is written, and blocks written earlier come out like a withdrawal.
+  const skipped = rulesSkipped(c.home);
+  const want = b.withdrawn || skipped ? [] : targetsOf(b.target, userHome, projects);
+  for (const t of want) {
+    const o = applyToFile(t.file, spec, t.create, files[t.file], sha);
+    if (o.state) files[t.file] = o.state; else if (o.action === "absent") delete files[t.file];
+    outcomes.push(o);
+  }
+  for (const [file, prior] of Object.entries(files)) {
+    if (want.some((t) => t.file === file)) continue;
+    const o = applyToFile(file, null, false, prior, "");
+    if (o.action !== "failed") delete files[file];
+    outcomes.push(o);
+  }
+  for (const o of outcomes) {
+    if (o.action === "added" || o.action === "updated") receipt(c, "RulesApplied", { version: b.version, sha256: sha, file: o.file, action: o.action, target: b.target, precedence: b.precedence });
+    else if (o.action === "restored") receipt(c, "RulesRestored", { version: b.version, sha256: sha, file: o.file, reason: "local-edit" });
+    else if (o.action === "removed") receipt(c, "RulesRemoved", { version: b.version, file: o.file });
+    else if (o.action === "failed") receipt(c, "RulesApplyFailed", { version: b.version, file: o.file, detail: o.detail ?? "" });
+  }
+  if (b.withdrawn) projects = [];
+  const next: RulesState = { v: 1, teamId: c.cfg.teamId, version: b.version, sha256: sha, withdrawn: b.withdrawn === true, target: b.target, precedence: b.precedence, projects, files };
+  if (JSON.stringify(next) !== JSON.stringify({ ...state, refusedAt: undefined })) writeJson(teamRulesStateFile(c.home), next);
+  return { version: b.version, withdrawn: b.withdrawn === true, files: outcomes, pendingProject: !b.withdrawn && !skipped && b.target === "project" && projects.length === 0, refused };
+}
+
+/** Device-local opt-out of team rules (todo 320: the owner's own ~/.claude/CLAUDE.md was being rewritten by his own publish). Receipted; changes no file until the next sync. */
+export function setRulesSkip(c: Ctx, on: boolean): { changed: boolean; skipped: boolean } {
+  const changed = setRulesSkipFlag(c.home, on);
+  if (changed) receipt(c, on ? "RulesSkipOn" : "RulesSkipOff", { teamId: c.cfg.teamId });
+  return { changed, skipped: rulesSkipped(c.home) };
+}
+
+export type RulesStatus = {
+  teamId: string; hubVersion: number; version: number; appliedVersion: number; sha256: string; withdrawn: boolean; target: RulesTarget | null; precedence: RulesPrecedence | null; signer: string;
+  pendingProject: boolean; skipped?: boolean; files: Array<{ file: string; exists: boolean; appliedVersion: number | null; inSync: boolean }>;
+};
+/** Read-only. What this device should carry (its verified signed copy, else what the hub shows) against what the files hold now. `offline`: never fetch the hub (hubVersion stays 0, signer is the pinned owner name). */
+export async function rulesStatus(c: Ctx, opts: RulesSyncOpts & { offline?: boolean } = {}): Promise<RulesStatus> {
+  const st = opts.offline ? null : await loadState(c);
+  const local = localRules(c);
+  const state = readRulesState(c.home, c.cfg.teamId);
+  const eff = local ?? (st?.rules ? { body: st.rules.body, sig: st.rules.sig } : null);
+  const out: RulesStatus = { teamId: c.cfg.teamId, hubVersion: st?.rules?.version ?? 0, version: eff?.body.version ?? 0, appliedVersion: state?.version ?? 0, sha256: eff && !eff.body.withdrawn ? sha256Hex(eff.body.text) : "", withdrawn: eff?.body.withdrawn === true, target: eff?.body.target ?? null, precedence: eff?.body.precedence ?? null, signer: st?.owner.name ?? c.cfg.ownerName, pendingProject: false, files: [] };
+  if (!eff) return out;
+  const projects = [...(state?.projects ?? [])];
+  if (opts.dir) { try { const d = projectDir(opts.dir); if (!projects.includes(d)) projects.push(d); } catch { /* reported by sync */ } }
+  const spec = eff.body.withdrawn ? null : specOf(c, eff.body);
+  const skipped = rulesSkipped(c.home);
+  if (skipped) out.skipped = true;
+  const want = spec && !skipped ? targetsOf(eff.body.target, opts.userHome ?? process.env.HOME ?? homedir(), projects) : [];
+  out.pendingProject = !!spec && !skipped && eff.body.target === "project" && projects.length === 0;
+  const seen = new Set<string>();
+  for (const t of want) {
+    const i = inspectFile(t.file, spec);
+    if (!i.exists && !t.create && !state?.files[t.file]) continue;
+    seen.add(t.file);
+    out.files.push({ file: t.file, ...i });
+  }
+  for (const file of Object.keys(state?.files ?? {})) if (!seen.has(file)) out.files.push({ file, ...inspectFile(file, null) });
+  return out;
+}
+
 // ── approvals ────────────────────────────────────────────────────────────────
 
 export type Resolution = {
@@ -801,6 +999,7 @@ export function buildView(c: Ctx, st: TeamState): Record<string, unknown> {
       policyVersion: Math.max(0, ...st.acks.filter((a) => a.fp === m.fp).map((a) => a.version)), events7d: st.stats.get(m.fp)?.events ?? null,
     })),
     revoked: st.revoked.map((r) => ({ name: r.name, device: r.device, fingerprint: r.fp, at: r.at })),
+    rules: { version: st.rules?.version ?? 0, withdrawn: st.rules?.body.withdrawn === true, sha256: st.rules?.sha256.slice(0, 12) ?? null },
     policy: { version: policyVersion, hash: st.policy?.hash.slice(0, 12) ?? null, quorum: st.policy?.body.quorum ?? null, appliedBy: st.acks.filter((a) => policyVersion > 0 && a.version === policyVersion).map((a) => a.name) },
     pending: pendingAsks(st, c.id.fingerprint, nowMs).map((a) => ({ requestId: a.requestId, nonce: teamNonce(c.cfg.teamId, a.requestId), canAnswer: can(st.members.find((m) => m.fp === c.id.fingerprint)?.role, "approve") && !a.mine && !a.answered, requester: a.requester.name, toolName: a.toolName, summary: redact(a.summary), ageSec: a.ageSec, needed: a.needed, have: a.have, mine: a.mine, answered: a.answered, ts: a.ts, ttlSec: a.ttlSec })),
     approvals: { total: resolutions.length, approved: resolutions.filter((r) => r.state === "approved").length, denied: resolutions.filter((r) => r.state === "denied").length, expired: resolutions.filter((r) => r.state === "expired").length, latency },
@@ -817,7 +1016,7 @@ export function readView(home: string): Record<string, unknown> | null {
   return readJson<Record<string, unknown> | null>(viewFile(home), null);
 }
 
-export async function sync(c: Ctx, opts: { stats?: boolean } = {}): Promise<SyncResult> {
+export async function sync(c: Ctx, opts: { stats?: boolean } & RulesSyncOpts = {}): Promise<SyncResult> {
   let st = await loadState(c);
   let admitted: string[] = [];
   let joinsRefused = 0;
@@ -829,6 +1028,10 @@ export async function sync(c: Ctx, opts: { stats?: boolean } = {}): Promise<Sync
   }
   adoptOwner(c, st);
   const policyApplied = st.members.some((m) => m.fp === c.id.fingerprint) ? applyPolicy(c, st) : null;
+  let rules: RulesSyncResult | null = null;
+  if (st.members.some((m) => m.fp === c.id.fingerprint)) {
+    try { rules = applyRules(c, st, { ...(opts.userHome ? { userHome: opts.userHome } : {}), ...(opts.dir ? { dir: opts.dir } : {}) }); } catch (e) { receipt(c, "RulesApplyFailed", { detail: redact((e as Error).message).slice(0, 200) }); }
+  }
   const cursor = readJson<{ refused: string[]; acked: number; statsAt: string; hw?: Record<string, { seq: number; hash: string }>; hwPublished?: string; gapsSeen?: string[] }>(cursorFile(c.home), { refused: [], acked: 0, statsAt: "" });
   // The version this device now runs is told to the team (the owner sees who has applied what).
   const running = (() => { const cur = readJson<SignedTeamPolicy | null>(teamPolicyFile(c.home), null); return cur?.body?.teamId === c.cfg.teamId ? cur.body.version : 0; })();
@@ -850,6 +1053,8 @@ export async function sync(c: Ctx, opts: { stats?: boolean } = {}): Promise<Sync
   const fresh = st.refused.filter((r) => !cursor.refused.includes(`${r.author}:${r.seq}`));
   if (fresh.length) {
     receipt(c, "TeamRecordRefused", { count: fresh.length, reasons: fresh.reduce<Record<string, number>>((o, r) => { o[r.reason] = (o[r.reason] ?? 0) + 1; return o; }, {}) });
+    const badRules = fresh.filter((r) => r.reason === "bad-rules").length;
+    if (badRules) receipt(c, "RulesRefused", { reason: "invalid-signature-or-version", count: badRules });
     cursor.refused.push(...fresh.map((r) => `${r.author}:${r.seq}`));
   }
   writeJson(cursorFile(c.home), cursor);
@@ -857,7 +1062,7 @@ export async function sync(c: Ctx, opts: { stats?: boolean } = {}): Promise<Sync
   writeJson(viewFile(c.home), buildView(c, st));
   receipt(c, "TeamSynced", { members: st.members.length, epoch: st.epoch, admitted: admitted.length });
   return {
-    admitted, joinsRefused, keysHeld: [...loadKeys(c.home).keys()].sort((a, b) => a - b), epoch: st.epoch, members: st.members.length, policyApplied,
+    admitted, joinsRefused, keysHeld: [...loadKeys(c.home).keys()].sort((a, b) => a - b), epoch: st.epoch, members: st.members.length, policyApplied, rules,
     refused: st.refused.reduce<Record<string, number>>((o, r) => { o[r.reason] = (o[r.reason] ?? 0) + 1; return o; }, {}), gaps: st.gaps,
     pendingJoin: !st.members.some((m) => m.fp === c.id.fingerprint),
   };

@@ -75,7 +75,9 @@ function renderPending(list,factor,now){
        .then(function(r){return r.json()}).then(function(j){flash(j.message);snap()}).catch(function(e){flash("Request failed: "+e);y.disabled=n.disabled=false})}
     y.onclick=function(){go(p.approve)};n.onclick=function(){go(p.deny)};
     if(factor==="none"){y.disabled=true;y.textContent="Approve (off here)";c.appendChild(el("div","dim","Approve is off in the panel: no TOTP and no Telegram pairing code. Use Telegram or: opengate approve "+p.id8))}
-    row.appendChild(y);row.appendChild(n);c.appendChild(row);box.appendChild(c)});
+    row.appendChild(y);
+    if(p.approveFor&&factor!=="none"){Object.keys(p.approveFor).forEach(function(sp){var b=el("button","y","Approve "+(sp==="1d"?"1 day":"7 days"));b.onclick=function(){go(p.approveFor[sp])};row.appendChild(b)})}
+    row.appendChild(n);c.appendChild(row);box.appendChild(c)});
 }
 
 // ---- stream ----

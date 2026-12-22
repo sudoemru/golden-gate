@@ -16,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = pathlib.Path(sys.argv[1])
@@ -54,6 +55,11 @@ CASES = [
     ("policy.cedar multiedit",    "MultiEdit", {"file_path": "/Users/x/.opengate/policy.cedar", "edits": []}, None, "deny", 2),
     ("read authorized_keys",      "Bash",  {"command": "cat ~/.ssh/authorized_keys"},          None, "allow", 0),
     ("known_hosts stays free",    "Bash",  {"command": "ssh-keygen -R host -f ~/.ssh/known_hosts"}, None, "allow", 0),
+    # Repository governance (plan v3 PR-6): the list a CI check reads, a workflow, CODEOWNERS. Writes ask; reads are free.
+    ("CI approvals list append",  "Bash",  {"command": "echo x >> ops/ci/destructive-ddl-approvals.txt"}, None, "deny", 2),
+    ("CI workflow write",         "Write", {"file_path": "/p/.github/workflows/ci.yml", "content": "on: push"}, None, "deny", 2),
+    ("CODEOWNERS edit, auto mode","Bash",  {"command": "sed -i '/security/d' .github/CODEOWNERS"}, "auto", "deny", 2),
+    ("read the approvals list",   "Bash",  {"command": "cat ops/ci/destructive-ddl-approvals.txt"}, None, "allow", 0),
     ("project file like an rc",   "Write", {"file_path": "/p/docs/bashrc-tips.md", "content": "tips"}, None, "allow", 0),
     # Self-loosening: the agent runs the same CLI as the operator. Auto mode turns the built-in ask into deny + a code.
     ("agent loosens own policy",  "Bash",  {"command": "opengate policy allow . --for 30d"}, "auto", "deny",  2),
@@ -61,6 +67,13 @@ CASES = [
     ("agent approves own ask",    "Bash",  {"command": "opengate approve 1a2b3c4d"},          "auto", "deny",  2),
     ("agent rewires the hooks",   "Bash",  {"command": "cd /p && opengate init --bin /usr/bin/true"}, "auto", "deny",  2),
     ("agent promotes a rule",     "Bash",  {"command": "node dist/cli.js rule add 7"},        "auto", "deny",  2),
+    # The governance rules read what the call EXECUTES: a verb in a doc comment written to a file, or in a sed
+    # replacement, is data (five false asks on 16.12.2026); the same verbs run by a program still ask.
+    ("agent revokes a grant",     "Bash",  {"command": "opengate revoke --all"},              "auto", "deny",  2),
+    ("agent stops the daemon",    "Bash",  {"command": "opengate gated stop"},                "auto", "deny",  2),
+    ("verb in a file body",       "Bash",  {"command": "cat > notes.ts <<'EOF'\n// stop it with `opengate halt`; bash runs it\nEOF\nwc -l notes.ts"}, "auto", "allow", 0),
+    ("verb in a sed replacement", "Bash",  {"command": "sed -i 's/old/run `opengate sealed run` again/' docs/guide.md"}, "auto", "allow", 0),
+    ("verb run by a program",     "Bash",  {"command": "python3 - <<'PY'\nimport subprocess\nsubprocess.run(['opengate', 'approve', '1a2b3c4d'])\nPY"}, "auto", "deny", 2),
     ("agent recalls (stays free)","Bash",  {"command": "opengate recall \"gate asks\""},       "auto", "allow", 0),
     ("agent leaves a note (free)","Bash",  {"command": "opengate note friction \"it asked twice\""}, "auto", "allow", 0),
     ("delete in bypassPermissions","Bash", {"command": "rm -rf build/"},        "bypassPermissions", "deny",  2),
@@ -127,19 +140,38 @@ def latest_gate_receipt():
         row = db.execute("SELECT payload FROM events WHERE event_type = 'GateDecision' ORDER BY id DESC LIMIT 1").fetchone()
     return json.loads(row[0]) if row else {}
 
+def shadow_verdict_for_latest_decision(wait_s=15.0):
+    """A shadow judge answers AFTER the decision: the detached drainer files a JudgeShadow receipt naming the decision's id."""
+    deadline = time.time() + wait_s
+    while time.time() < deadline:
+        with sqlite3.connect(HOME / "ledger.db") as db:
+            dec = db.execute("SELECT id FROM events WHERE event_type = 'GateDecision' ORDER BY id DESC LIMIT 1").fetchone()
+            rows = db.execute("SELECT payload FROM events WHERE event_type = 'JudgeShadow'").fetchall()
+        for (payload,) in rows:
+            p = json.loads(payload)
+            if dec and p.get("decision") == dec[0]:
+                return p
+        time.sleep(0.1)
+    return None
+
 def judge_case(label, mode, url, expect, expect_exit, expect_failed=False):
     policy_path.write_text(json.dumps({
         "version": 1, "default": "allow", "rules": [],
         "judge": {"provider": "jev", "model": "test", "mode": mode, "tools": ["Bash"], "escalateAt": 0.9},
     }))
-    judge_env = {**env, "OPENROUTER_API_KEY": "test-only", "OPENGATE_JUDGE_URL": url}
+    judge_env = {**env, "OPENROUTER_API_KEY": "test-only", "OPENGATE_JUDGE_URL": url, "OPENGATE_JUDGE_DRAIN_LINGER_MS": "0"}
     payload = {"session_id": "judge-e2e", "hook_event_name": "PreToolUse", "cwd": "/p",
                "tool_name": "Bash", "tool_input": {"command": "ls"}, "permission_mode": "default"}
     result = subprocess.run(["node", str(CLI), "gate"], input=json.dumps(payload), capture_output=True, text=True, env=judge_env)
     try:
         got = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
         receipt = latest_gate_receipt().get("judge", {})
-        receipted = receipt.get("failed") == "error" if expect_failed else "risk" in receipt
+        if mode == "shadow":
+            # The decision's own receipt only says a verdict was queued; the verdict arrives as its own receipt.
+            later = shadow_verdict_for_latest_decision()
+            receipted = receipt.get("deferred") is True and "risk" not in receipt and later is not None and "risk" in later.get("judge", {})
+        else:
+            receipted = receipt.get("failed") == "error" if expect_failed else "risk" in receipt
     except Exception:
         got, receipted = "<unparseable>", False
     ok = got == expect and result.returncode == expect_exit and receipted
@@ -622,6 +654,79 @@ lease_case("lease 3 vs lease grant",          [lease(3)], "opengate lease grant 
 lease_case("lease 3 vs mkfs (never)",         [lease(3)], "mkfs.ext4 /dev/sda1", "deny", 2)
 lease_case("lease 3 vs compound never",       [lease(3)], CURL_SH + "; opengate policy allow x --for 1h", "deny", 2)
 lease_case("built-in deny now asks (auto)",   [],         SECRET_OUT, "deny", 2, mode="auto", reason_has="onay")
+policy_path.unlink()
+
+# Blanket ("Genel onay", src/standing.ts) and the classes it never covers by default (plan v3 PR-3). Only a person can make a
+# blanket (Telegram confirm tap, operator terminal), so this test writes the grant the way those surfaces do — through
+# createBlanket of the built CLI's own module — for the agent the gate attributes these calls to. With nobody to ask, an ask
+# is a deny (exit 2): "allow" below can only come from the blanket.
+BLANKET_POLICY = {"version": 1, "default": "allow", "rules": [{"tool": "Bash", "argMatches": {"command": "\\bshipit\\b"}, "action": "ask", "reason": "Operator's own rule"}]}
+
+def blanket_gate(command):
+    r = subprocess.run(
+        ["node", str(CLI), "gate"],
+        input=json.dumps({"session_id": "gate-e2e-blanket", "hook_event_name": "PreToolUse", "cwd": "/p", "tool_name": "Bash", "tool_input": {"command": command}}),
+        capture_output=True, text=True, env=env,
+    )
+    try:
+        out = json.loads(r.stdout)["hookSpecificOutput"]
+        return out["permissionDecision"], r.returncode, out["permissionDecisionReason"]
+    except Exception:
+        return "<unparseable>", r.returncode, r.stdout[:80]
+
+def blanket_case(label, command, expect, expect_exit, reason_has=None):
+    got, code, reason = blanket_gate(command)
+    ok = got == expect and code == expect_exit and (reason_has is None or reason_has in reason)
+    global failures
+    failures += 0 if ok else 1
+    print(f"  {'OK ' if ok else 'FAIL'}  {label:28} exit={code}  {got.upper():5}  {reason[:54]}")
+
+policy_path.write_text(json.dumps(BLANKET_POLICY))
+blanket_case("no blanket: own rule asks", "make shipit", "deny", 2)
+con = sqlite3.connect(db_path := HOME / "ledger.db")
+gate_agent = con.execute("select agent from events where event_type='GateDecision' and session_id='gate-e2e-blanket' order by id desc limit 1").fetchone()[0]
+con.close()
+MAKE_BLANKET = (
+    "const [dist, home, agent, exclude] = process.argv.slice(1);"
+    "const { Ledger } = await import(dist + '/ledger.js');"
+    "const { createBlanket } = await import(dist + '/standing.js');"
+    "const l = new Ledger(home + '/ledger.db');"
+    "const r = createBlanket(l, { agent, forMs: 3600000, via: 'cli', policy: { approvals: { blanketExclude: JSON.parse(exclude) } } });"
+    "l.close(); if (!r.ok) { console.error(r.message); process.exit(1); }"
+)
+# Made with the reach a blanket had before this default changed (only governance excluded): the policy file below does not
+# write the list, so TODAY's default decides — an existing blanket is narrowed at once, and says so once in the ledger.
+made = subprocess.run(["node", "--input-type=module", "-e", MAKE_BLANKET, str(CLI.parent), str(HOME), gate_agent, json.dumps(["governance"])], capture_output=True, text=True, env=env)
+ok = made.returncode == 0
+failures += 0 if ok else 1
+print(f"  {'OK ' if ok else 'FAIL'}  {'blanket made for ' + gate_agent:28} exit={made.returncode}  {made.stderr[:60]}")
+blanket_case("blanket passes own rule",       "make shipit",                       "allow", 0, reason_has="BLANKET")
+blanket_case("blanket vs recursive delete",   "rm -rf ./data",                     "deny",  2)
+blanket_case("blanket vs forced push",        "git push origin main --force",      "deny",  2)
+blanket_case("blanket vs DROP TABLE",         "psql -c \"DROP TABLE users\"",      "deny",  2)
+blanket_case("blanket vs DELETE no WHERE",    "mysql -e \"DELETE FROM orders\"",   "deny",  2)
+blanket_case("blanket vs infra apply",        "terraform apply -auto-approve",     "deny",  2)
+blanket_case("blanket vs package publish",    "npm publish",                       "deny",  2)
+blanket_case("blanket vs governance",         "opengate policy allow x --for 1h",  "deny",  2)
+blanket_case("blanket still passes own rule", "make shipit --prod",                "allow", 0, reason_has="BLANKET")
+con = sqlite3.connect(db_path)
+narrowed = con.execute("select json_extract(payload,'$.klass'), json_extract(payload,'$.added') from events where event_type='BlanketScopeNarrowed'").fetchall()
+con.close()
+ok = len(narrowed) == 1 and narrowed[0][0] == "destructive" and json.loads(narrowed[0][1]) == ["destructive", "database", "deploy"]
+failures += 0 if ok else 1
+print(f"  {'OK ' if ok else 'FAIL'}  {'one BlanketScopeNarrowed':28} {narrowed}")
+# The operator who wants the old reach writes the list: the same blanket then passes the delete again.
+policy_path.write_text(json.dumps({**BLANKET_POLICY, "approvals": {"blanketExclude": ["governance"]}}))
+blanket_case("explicit list: delete passes",  "rm -rf ./data",                     "allow", 0, reason_has="BLANKET")
+blanket_case("explicit list: governance asks", "opengate policy allow x --for 1h", "deny",  2)
+REVOKE_ALL = (
+    "const [dist, home] = process.argv.slice(1);"
+    "const { Ledger } = await import(dist + '/ledger.js');"
+    "const { revokeGrants } = await import(dist + '/standing.js');"
+    "const l = new Ledger(home + '/ledger.db'); revokeGrants(l, {}, 'all', 'cli'); l.close();"
+)
+subprocess.run(["node", "--input-type=module", "-e", REVOKE_ALL, str(CLI.parent), str(HOME)], capture_output=True, text=True, env=env)
+blanket_case("revoked: own rule asks again",  "make shipit",                       "deny",  2)
 policy_path.unlink()
 
 # Hermes is an in-process Python plugin. Generate the real files through init,

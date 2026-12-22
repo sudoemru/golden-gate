@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
 import { DecideGuard, GuardFailure, GuardTimeout, GuardUnavailable, INLINE_MAX_INPUT_BYTES, clampDeadline, inlineSafe, DECIDE_DEADLINE_MS } from "./decide-guard.ts";
 import { DEFAULT_POLICY, decideLayered, withBuiltins, type Policy } from "./policy.ts";
 import { rmTree } from "./fs.testkit.ts";
@@ -235,4 +236,76 @@ test("the deadline can be shortened from the environment but never lengthened", 
   assert.equal(clampDeadline("0"), DECIDE_DEADLINE_MS);
   assert.equal(clampDeadline("nope"), DECIDE_DEADLINE_MS);
   assert.equal(clampDeadline("5"), 100, "floor keeps a typo from denying everything");
+});
+
+// PR-5: the process entry may start the worker while the gate's modules load; the guard adopts it.
+const WORKER_URL = new URL("./decide-worker.ts", import.meta.url);
+function prestart(url: URL = WORKER_URL) {
+  const worker = new Worker(url);
+  let dead = false;
+  worker.on("error", () => { dead = true; });
+  worker.on("exit", () => { dead = true; });
+  worker.unref();
+  return { worker, dead: () => dead };
+}
+const USER_RULE: Policy = { version: 1, default: "allow", rules: [{ tool: "Bash", argMatches: { command: "^ls\\b" }, action: "deny", reason: "user deny" }] };
+
+test("a prestarted worker is adopted: the job runs on it, no second worker starts, and a timeout still gets a fresh one", async () => {
+  const pre = prestart();
+  const guard = new DecideGuard({ deadlineMs: 20_000, prestarted: pre });
+  try {
+    assert.equal(guard.used, false, "adopting is not using");
+    const r = await guard.run(job(USER_RULE, { command: "ls" }));
+    assert.equal(r.decision.action, "deny");
+    assert.equal(guard.started, 1, "the adopted worker is the only one");
+    assert.equal(guard.used, true);
+    // The deadline holds on an adopted worker exactly as on the guard's own.
+    await assert.rejects(guard.run(job(CATASTROPHIC, hostile), 300), (e: unknown) => e instanceof GuardTimeout);
+    assert.equal((await guard.run(job(USER_RULE, { command: "pwd" }))).decision.action, "allow");
+    assert.equal(guard.started, 2);
+  } finally {
+    await guard.close();
+  }
+});
+
+test("a prestarted worker that already died is not adopted; the guard starts its own and answers", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "og-prestart-"));
+  try {
+    const broken = join(dir, "broken-worker.mjs");
+    writeFileSync(broken, "throw new Error('cannot load');\n");
+    const pre = prestart(pathToFileURL(broken));
+    await new Promise<void>((resolve) => { pre.worker.once("exit", () => resolve()); });
+    assert.equal(pre.dead(), true);
+    const guard = new DecideGuard({ deadlineMs: 20_000, prestarted: pre });
+    try {
+      assert.equal(guard.started, 0);
+      assert.equal((await guard.run(job(USER_RULE, { command: "ls" }))).decision.action, "deny");
+      assert.equal(guard.started, 1);
+    } finally { await guard.close(); }
+  } finally { rmTree(dir); }
+});
+
+test("a prestarted worker that dies AFTER it was adopted fails the job closed at once (GuardUnavailable), never a hang", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "og-prestart-late-"));
+  try {
+    // Loads, then dies when it is handed the first job.
+    const dying = join(dir, "dying-worker.mjs");
+    writeFileSync(dying, "import { parentPort } from 'node:worker_threads';\nparentPort.on('message', () => { process.exit(3); });\n");
+    const pre = prestart(pathToFileURL(dying));
+    const guard = new DecideGuard({ deadlineMs: 20_000, prestarted: pre });
+    try {
+      const t0 = performance.now();
+      await assert.rejects(guard.run(job(USER_RULE, { command: "ls" })), (e: unknown) => e instanceof GuardUnavailable);
+      assert.ok(performance.now() - t0 < 5_000, "well inside the deadline");
+    } finally { await guard.close(); }
+  } finally { rmTree(dir); }
+});
+
+test("an inline-safe job never touches the prestarted worker, and says the worker was not used", async () => {
+  const pre = prestart();
+  const guard = new DecideGuard({ deadlineMs: 20_000, prestarted: pre });
+  try {
+    assert.equal((await guard.run(job(DEFAULT_POLICY, { command: "ls" }))).decision.action, "allow");
+    assert.equal(guard.used, false, "the next call is told not to prestart");
+  } finally { await guard.close(); }
 });

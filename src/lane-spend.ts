@@ -32,10 +32,24 @@ export function laneSpend(events: LedgerEvent[], opts: { days: number; now?: num
     return r;
   };
   for (const e of events) {
-    if (e.eventType !== "WorkflowStepRan" && e.eventType !== "DistillRun") continue;
+    if (e.eventType !== "WorkflowStepRan" && e.eventType !== "DistillRun" && e.eventType !== "ModelCall") continue;
     if (Date.parse(e.ts) < cutoff) continue;
     let p: Record<string, unknown>;
     try { p = JSON.parse(e.payload ?? "{}") as Record<string, unknown>; } catch { continue; }
+    if (e.eventType === "ModelCall") {
+      // `opengate ask` (src/models/ask.ts): one row for the model layer. Tokens are summed only when the provider REPORTED
+      // them (an estimate is not a receipt); a local provider's cost is a known 0, anything else stays unknown.
+      const r = row("ask");
+      r.runs++;
+      if (p.status !== "done") r.failed++;
+      if (p.tokensEstimated === false) { r.tokens = add(r.tokens, p.inputTokens); r.tokens = add(r.tokens, p.outputTokens); }
+      if (p.costBasis === "local" && p.status === "done") r.costUsd = add(r.costUsd, 0);
+      // A remote call: a cost computed from the operator's price table, or a provider's refusal (a known 0). Unknown stays out.
+      else if ((p.costBasis === "table" || p.costBasis === "provider-refused") && typeof p.costUsd === "number") r.costUsd = add(r.costUsd, p.costUsd);
+      const prov = [p.provider, p.model].filter((x) => typeof x === "string").join("/");
+      if (prov && !r.providers.includes(prov)) r.providers.push(prov);
+      continue;
+    }
     if (e.eventType === "DistillRun") {
       const r = row("distill");
       r.runs++;

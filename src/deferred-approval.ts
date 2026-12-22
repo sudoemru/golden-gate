@@ -20,15 +20,19 @@
 import { createHash, randomBytes } from "node:crypto";
 import { HERMES_TOOLS } from "./adapters.ts";
 import { commandHash, newLinkToken } from "./approval-sign.ts";
-import { approvalPendingMs, approvalTtlMs } from "./approval-ttl.ts";
+import { APPROVAL_PENDING_DEFAULT_MS, approvalPendingMs, approvalTtlMs } from "./approval-ttl.ts";
 import type { Ledger } from "./ledger.ts";
 import { redact } from "./redact.ts";
 import { canonical, boundInput, type ApprovalCall } from "./session-approval.ts";
+import { standingRecord, type StandingOffer } from "./standing.ts";
 
-/** How long a deferred request stays answerable. */
-export const DEFERRED_PENDING_MS = 10 * 60 * 1000;
+/** How long a deferred request stays answerable (30 minutes by default; `approvals.pending`, approval-ttl.ts). */
+export const DEFERRED_PENDING_MS = APPROVAL_PENDING_DEFAULT_MS;
 /** Once approved, the identical call must run within this window (same as APPROVAL_USE_MS). */
 export const DEFERRED_USE_MS = 2 * 60 * 1000;
+
+/** How long after a phone run ("Onayla ve çalıştır") the agent's identical retry is told about it instead of asked again. */
+export const PHONE_RUN_NOTICE_MS = 30 * 60 * 1000;
 
 /** Operator-tunable windows (ADR-021). Clamped: a request cannot be made immortal, nor too short to answer. */
 export const PENDING_BOUNDS_S = [30, 3600] as const;
@@ -72,7 +76,8 @@ export function deferredFingerprint(call: ApprovalCall, harness = "hermes"): str
   return createHash("sha256").update(JSON.stringify([harness, tool, canonical(boundInput(call.toolInput)), call.cwd])).digest("hex");
 }
 
-const LOOKBACK_MS = 3600_000 + 15 * 60_000 + 60_000;
+/** Longest pending window (60m) + longest use window (30m) + slack: an approval given at the end of either is still found. */
+const LOOKBACK_MS = 3600_000 + 30 * 60_000 + 60_000;
 
 type Row = { id: number; ts: string; event_type: string; payload: string | null };
 
@@ -91,7 +96,7 @@ export function effectiveUseMs(recorded: unknown, configured: number): number {
     : configured;
 }
 
-export type DeferredQuestion = { summary: string; reason: string };
+export type DeferredQuestion = { summary: string; reason: string; /** Standing approvals (standing.ts): recorded in the request so a 1d/7d answer can become a grant. */ standing?: StandingOffer };
 export type DeferredRequest = { nonce: string; created: boolean; cmdHash?: string; expiresAt?: number; summary?: string; reason?: string; linkToken?: string };
 
 export class DeferredApprovals {
@@ -167,7 +172,9 @@ export class DeferredApprovals {
       agent: "opengate", sessionId: "hermes-approval", eventType: "ApprovalRequested", toolName: call.toolName, cwd: null,
       payload: {
         via: "panel", harness: this.harness, deferred: true, nonce, fingerprint, expiresAt, useMs: this.useMs, toolName: call.toolName,
-        summary, reason: redact(q.reason).slice(0, 300), cmdHash, ...(link ? { linkHash: link.hash } : {}),
+        summary, reason: redact(q.reason).slice(0, 300), cmdHash, ...(q.standing ? { standing: standingRecord(q.standing) } : {}), ...(link ? { linkHash: link.hash } : {}),
+        // A team-routed ask that only the team's verdict releases: recorded so no other surface (phone run, re-ask) treats a local approve as enough.
+        ...(opts.teamOnly ? { teamOnly: true } : {}),
       },
     });
     try { this.seal?.(nonce, call); } catch { /* sealing is a convenience; the ask is already recorded */ }
@@ -223,6 +230,39 @@ export class DeferredApprovals {
       }
     }
     return closed;
+  }
+
+  /**
+   * "Onayla ve çalıştır" (phone-run.ts): was this exact call already RUN from the operator's phone a moment ago? Then the
+   * agent's identical retry must not silently become a second ask for a command that already ran. Returns the run ONCE
+   * (an `ApprovalRunNoticed` receipt marks it told, earliest wins); after that the call is an ordinary ask again.
+   */
+  phoneRun(call: ApprovalCall): { nonce: string; at: number; exit: number | null; finished: boolean; timedOut: boolean } | null {
+    const now = this.now();
+    const fingerprint = deferredFingerprint(call, this.harness);
+    const since = new Date(now - PHONE_RUN_NOTICE_MS).toISOString();
+    const rows = this.ledger.database
+      .prepare("SELECT id, ts, event_type, payload FROM events WHERE ts >= ? AND event_type IN ('ApprovalDeferredConsumed','ApprovalRunFinished','ApprovalRunRefused','ApprovalRunNoticed') ORDER BY id")
+      .all(since) as Row[];
+    let run: { nonce: string; at: number } | null = null;
+    const finished = new Map<string, { exit: number | null; timedOut: boolean }>();
+    const refused = new Set<string>(), noticed = new Set<string>();
+    for (const r of rows) {
+      const p = parse(r.payload);
+      if (typeof p.nonce !== "string") continue;
+      if (r.event_type === "ApprovalDeferredConsumed") { if (p.via === "phone-run" && p.fingerprint === fingerprint) run = { nonce: p.nonce, at: Date.parse(r.ts) }; }
+      else if (r.event_type === "ApprovalRunFinished") finished.set(p.nonce, { exit: typeof p.exit === "number" ? p.exit : null, timedOut: p.timedOut === true });
+      else if (r.event_type === "ApprovalRunRefused") refused.add(p.nonce);
+      else noticed.add(p.nonce);
+    }
+    // A run that was refused after the approval was spent (policy now denies, not a shell command) never ran: nothing to tell.
+    if (!run || noticed.has(run.nonce) || refused.has(run.nonce)) return null;
+    const nonce = run.nonce;
+    const mark = this.ledger.append({ agent: "opengate", sessionId: "hermes-approval", eventType: "ApprovalRunNoticed", toolName: call.toolName, cwd: null, payload: { nonce, fingerprint } });
+    const first = this.ledger.database.prepare("SELECT id FROM events WHERE ts >= ? AND event_type = 'ApprovalRunNoticed' AND payload LIKE ? ORDER BY id LIMIT 1").get(since, `%${nonce}%`) as { id: number } | undefined;
+    if (!first || first.id !== mark.id) return null;
+    const f = finished.get(nonce);
+    return { nonce, at: run.at, exit: f?.exit ?? null, finished: f !== undefined, timedOut: f?.timedOut === true };
   }
 
   /** Like `consume`, but says WHICH request was spent (the sealed input is stored under that id). */

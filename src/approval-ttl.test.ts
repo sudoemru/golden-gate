@@ -197,8 +197,8 @@ test("a spent approval and a denial also mint a new id", async () => {
   } finally { g.cleanup(); }
 });
 
-test("the default pending window is still 10 minutes", () => {
-  assert.equal(DEFERRED_PENDING_MS, 10 * MIN);
+test("the default pending window is 30 minutes (H2: 14.5% of requests ran out at the old 10-minute wall)", () => {
+  assert.equal(DEFERRED_PENDING_MS, 30 * MIN);
 });
 
 // ── the operator's feedback line ─────────────────────────────────────────────

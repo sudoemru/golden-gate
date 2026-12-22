@@ -12,6 +12,118 @@
  */
 import type { EventInput } from "./ledger.ts";
 import { agentIdentity, agentName, claimedAgent } from "./agents.ts";
+import { findings, redactValue, MAX_REDACT_DEPTH } from "./redact.ts";
+import type { KnownValueScanner } from "./taint.ts";
+
+/**
+ * Output redaction (plan v3 PR-2, H6): what a tool PRINTED goes into the ledger masked.
+ *
+ * The recorder used to store `tool_response` as it came. The ledger is the agents' shared brain, it is synced, mirrored
+ * and distilled, and on most machines it is not encrypted: a `cat .env`, a failing connection string or a `printenv`
+ * left the secret in a place nothing rotates. So the fields a tool or a model wrote (`tool_response`, `error`,
+ * `tool_use_error`, `last_assistant_message`) pass two scans before the event is stored:
+ *
+ *  - known values (`KnownValueScanner`): secrets this process can see in its own environment, found verbatim, whatever
+ *    their shape;
+ *  - shapes (`redactValue`): provider keys, JWTs, private-key blocks, auth schemes, `NAME=value` secrets, URL
+ *    passwords, and any string under a key named like a secret.
+ *
+ * Structure-preserving: only strings change, never keys, numbers, booleans or the shape of the value, so everything
+ * that reads a stored result by its structure (friction's `is_error`, doctor's blocked-call probe, the waste figures)
+ * reads the same thing. A string that IS JSON (Hermes hands its results over that way) is parsed, redacted by its
+ * structure and written back as JSON only when something in it changed: untouched results stay byte-identical.
+ * `tool_input` is not touched: history and restore replay it exactly, and a credential in an input is the gate's
+ * business before the call (policy.ts), not the recorder's after it.
+ *
+ * Cost: one pass over the text (measured 16.12.2026: ~0.2 ms per KiB). A string longer than OUTPUT_SCAN_HEAD is
+ * scanned up to that point only: the ledger keeps at most MAX_PAYLOAD_BYTES of a payload (ledger.ts
+ * `truncatePayload`), and no stored byte can come from further into a string than that.
+ */
+export const OUTPUT_FIELDS = ["tool_response", "error", "tool_use_error", "last_assistant_message"] as const;
+/** Twice the ledger's payload cap (32,768 bytes): the part of any one string that can reach the ledger lies inside it. */
+export const OUTPUT_SCAN_HEAD = 65_536;
+const JSON_TEXT = /^\s*[{[]/;
+
+export type OutputFindings = {
+  /** What was masked, by class: redact.ts finding kinds, `named-field` (a value under a secret-like key), `known-value`. */
+  classes: Record<string, number>;
+  total: number;
+};
+
+/**
+ * `payload` with its output fields redacted, and what was found. Returns the SAME payload object and `found: null` when
+ * nothing changed. Pure: no I/O, the input is not mutated.
+ */
+export function redactOutput(payload: unknown, known?: KnownValueScanner): { payload: unknown; found: OutputFindings | null } {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { payload, found: null };
+  const classes: Record<string, number> = {};
+  const count = (cls: string, n: number): void => { if (n > 0) classes[cls] = (classes[cls] ?? 0) + n; };
+
+  const text = (s: string, key: string | undefined): string => {
+    const head = s.length > OUTPUT_SCAN_HEAD ? s.slice(0, OUTPUT_SCAN_HEAD) : s;
+    const k = known ? known.redactText(head) : { text: head, hits: 0 };
+    const shaped = redactValue(k.text, key) as string;
+    if (k.hits === 0 && shaped === head) return s;
+    count("known-value", k.hits);
+    if (shaped !== k.text) {
+      const kinds = findings(k.text);
+      if (kinds.length) for (const f of kinds) count(f.kind, f.n);
+      else count("named-field", 1); // masked for the key it sits under, not for its shape
+    }
+    return head === s ? shaped : shaped + s.slice(OUTPUT_SCAN_HEAD);
+  };
+
+  const walk = (v: unknown, key: string | undefined, depth: number): unknown => {
+    if (typeof v === "string") {
+      // A JSON document carried as a string: redact it by its structure, keep the original bytes when nothing changed.
+      if (v.length <= OUTPUT_SCAN_HEAD && JSON_TEXT.test(v)) {
+        let parsed: unknown;
+        try { parsed = JSON.parse(v); } catch { parsed = undefined; }
+        if (parsed && typeof parsed === "object") {
+          const next = walk(parsed, key, depth + 1);
+          return next === parsed ? v : JSON.stringify(next);
+        }
+      }
+      return text(v, key);
+    }
+    if (!v || typeof v !== "object") return v;
+    if (depth >= MAX_REDACT_DEPTH) return redactValue(v, key); // its own "nested deeper than…" marker
+    if (Array.isArray(v)) {
+      let changed = false;
+      const out = v.map((x) => { const y = walk(x, key, depth + 1); if (y !== x) changed = true; return y; });
+      return changed ? out : v;
+    }
+    let changed = false;
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      const y = walk(x, k, depth + 1);
+      if (y !== x) changed = true;
+      // Defined, not assigned: a parsed "__proto__" key is data.
+      Object.defineProperty(out, k, { value: y, enumerable: true, writable: true, configurable: true });
+    }
+    return changed ? out : v;
+  };
+
+  const p = payload as Record<string, unknown>;
+  let next: Record<string, unknown> | null = null;
+  for (const field of OUTPUT_FIELDS) {
+    if (p[field] === undefined) continue;
+    // The field's own name is not a secret-like key; only keys INSIDE the value are.
+    const y = walk(p[field], undefined, 0);
+    if (y !== p[field]) (next ??= { ...p })[field] = y;
+  }
+  if (!next) return { payload, found: null };
+  const total = Object.values(classes).reduce((a, b) => a + b, 0);
+  return { payload: next, found: { classes, total } };
+}
+
+/** The payload stored when the scan itself failed: the output is left out rather than written unscanned. */
+export function withoutOutput(payload: unknown): unknown {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
+  const out: Record<string, unknown> = { ...(payload as Record<string, unknown>) };
+  for (const field of OUTPUT_FIELDS) if (out[field] !== undefined) out[field] = "[output not recorded: the secret scan failed]";
+  return out;
+}
 
 /**
  * Workflow linkage (P3): read `OPENGATE_WORKFLOW`/`OPENGATE_STEP` from the
@@ -178,6 +290,7 @@ export function summarize(eventType: string, toolName: string | null, payloadJso
   }
   if (typeof p.prompt === "string") return clip(p.prompt);
   if (eventType === "OutputFlagged") return p.via === "mcp-proxy" ? `output of ${String(p.tool)} addresses its reader (${String(p.kind)})` : `output of #${String(p.event)} addresses its reader (${String(p.kind)})`;
+  if (eventType === "SecretInOutput") return `output of #${String(p.event)} carried ${String(p.total)} secret(s) (${Object.entries((p.classes ?? {}) as Record<string, unknown>).map(([k, n]) => `${k} ×${String(n)}`).join(", ")}) — masked in the ledger; rotate them`;
   if (eventType === "UntrustedContentSeen") return `untrusted instructions in the output of #${String(p.event)} from ${String(p.source)} (${(Array.isArray(p.kinds) ? p.kinds : []).join(", ")}) — risky calls ask for a while`;
   if (eventType === "ToolDescriptionFlagged") return `MCP tool ${String(p.server)}.${String(p.tool)}: description carries injection markers (${(Array.isArray(p.kinds) ? p.kinds : []).join(", ")})`;
   if (eventType === "McpToolDiff") return `MCP ${String(p.server)} manifest drift (${String(p.action)}): ${(Array.isArray(p.lines) ? p.lines : []).filter((l: unknown) => typeof l === "string" && /^[+~-] /.test(l)).length} tool(s)`;

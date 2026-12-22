@@ -193,6 +193,7 @@ sınıflandırıcısı 04.09'da `chmod 777`'yi zararsız sayıp geçirdi; ve bu 
 - **Varsayılan kapalı.** `policy.judge` yoksa çağrı, gecikme ve makbuz alanı yoktur.
 - **Yalnız ev politikası** yargıcı seçer (ADR-005 ile aynı yapısal kural): proje politikasının `judge` alanı kod tarafından okunmaz.
 - **Önce `shadow`:** karar değişmez, yalnız makbuz yazılır. `enforce`'a geçiş ayrı bir operatör kararıdır.
+- **`shadow` kararı bekletmez (16.12.2026).** Gölge kipinde izin verilen çağrıda yargıç karar sırasında **sorulmaz**: kapı, eşzamanlı çağrının göndereceği metnin aynısını (`judgeState()`: redakte, 2000 karakter, kritik bulguda hiç) `GateDecision` makbuzu yazıldıktan **sonra** `$OPENGATE_HOME/judge-shadow/q/` kuyruğuna bırakır (0700/0600; anahtar ve ham girdi yok). Ayrık bir boşaltıcı (`opengate judge drain`, kapının başlattığı tek süreç; `opengate maintain` emniyet ağı) sonradan sorar ve kararın olay id'sini taşıyan bir `JudgeShadow` makbuzu yazar. Kuyruk 256 girişle sınırlı: dolunca **en eski** silinir ve sayılır (`JudgeShadowDropped`, `queue-full`). Boşaltıcı politikayı kendi okur: yargıç kapatılmış / `enforce`'a alınmış / araç kapsam dışına çıkmışsa giriş **gönderilmeden** silinir (`judge-off`; tek tek girişler için — kapsam dışı araç, bozuk giriş, eşzamanlı çağrının asla göndermeyeceği metin: kritik bulgu ya da tavanı aşan — `not-sent`). Giriş sorulmadan önce silinerek sahiplenilir (en çok bir kez). `enforce` değişmedi: eşzamanlı, saat kapıda. Politikanın zaten `ask` dediği gölge çağrısı da eskisi gibi satır içi sorulur (insanın okuduğu risk satırı). Ölçüm: `docs/measurement.md` §5.98.
 - **Saat kapıdadır.** Sağlayıcıya bütçe verilir ama güvenilmez: çağrı kapının kendi süresiyle yarıştırılır (bütçe + 250 ms,
   tavan 5 s). Harness zaman aşımı fail-OPEN olduğu için (kilit #2) asılı kalan bir yargıç kapıyı açık bırakırdı.
 - **Hata = hüküm yok.** Zaman aşımı, ağ hatası, bozuk cevap, anahtar yok → deterministik karar bayt bayt aynı; makbuz nedenini yazar.
@@ -211,7 +212,7 @@ sınıflandırıcısı 04.09'da `chmod 777`'yi zararsız sayıp geçirdi; ve bu 
 yokladığı için (getUpdates 409) bekleme zaten başarıya ulaşamıyordu.
 
 **Karar:** `harness=hermes` için `ask` hemen bloklar (çıkış 2, tek satır, `approve` komutu başta) ve deftere
-`ApprovalRequested {via:panel, harness:hermes, fingerprint}` yazar; `approvals` listesi `--watch` olmadan gösterir (pencere 10 dk).
+`ApprovalRequested {via:panel, harness:hermes, fingerprint}` yazar; `approvals` listesi `--watch` olmadan gösterir (pencere varsayılan 30 dk, `approvals.pending`).
 Operatör onaylayınca **aynı çağrı** 2 dk içinde bir kez geçer (Claude Code oturum onayı S-032 ile aynı: bekleme ve kullanım
 ayrı ömürlerdir). Durum yalnız hash zincirli defterdedir (`src/deferred-approval.ts`); yeni depo yok. Telegram 409 artık
 hızlı hata verir ve ayrı bir bot jetonu önerir.
@@ -622,7 +623,7 @@ Bu şartlarla, sıcak yol Node tabanına (~60 ms) iner; bir operatör talebi ya 
 4. **Her yanıt kanıt taşır.** İstek: derleme kimliği (paket sürümü + çekirdek modüllerin boyut/ctime özeti), `OPENGATE_HOME`, `HOME`, **home ve proje `policy.json` sha256**, defter dosya kimliği (dev:ino), cwd, tüm ortam, ham stdin. Daemon bunların her birini kendi gördüğüyle karşılaştırır (politika sha'sını ayrıştırmadan önce ve sonra); uyuşmazlık → `fallback`. İstemci de yanıtın aynı derleme/politika/ev'i *kendi* hesapladığı değerlerle yansıttığını doğrular. Derleme farkı (kurulum sonrası eski daemon) → soğuk yol; `gated status` "STALE" der.
    *Defter "head"i:* istemcide SQLite açmak daemon'un kazandırdığını geri alır (node:sqlite yükü); onun yerine dosya kimliği (dev:ino) gönderilir — yedekten geri yükleme / silinip yeniden yaratma yakalanır. Zincir ucu `status`'ta (son id) görünür; defter her istekte yeniden açıldığından daemon'da bayat zincir durumu yoktur.
 5. **Politika önbelleği yok.** `loadPolicy`/`loadProjectPolicy`/`activeHalt`/`observePolicy` her istekte soğuk yolun yaptığı gibi diskten okunur (bozuk halt dosyası halt sayılır). Önbellekte yalnız kod ve derlenmiş regex'ler vardır. Halt her istekte denetlenir; politika değişimi `PolicyChanged` makbuzunu eskisi gibi bırakır.
-6. **Ask'ı daemon tutmaz.** `GateDeps.refuseAsk`: karar `ask` olunca `AskRefused` ask dalının *en başında* (hiçbir onaylayıcı, oturum kodu, ertelenmiş istek veya makbuz yazılmadan) fırlatılır; istemci soğuk yolda **aynı çağrıyı baştan** işletir. Ask'tan önce yazan tek şeyler sayaç/oran rezervasyonları ve judge'dır; bunları kullanan politikalar (`when`, `rate`, `judge`) daemon'da hiç servis edilmez (`fallback: policy uses …`), böylece "daemon yazdı, soğuk yol bir daha yazdı" oluşmaz.
+6. **Ask'ı daemon tutmaz.** `GateDeps.refuseAsk`: karar `ask` olunca `AskRefused` ask dalının *en başında* (hiçbir onaylayıcı, oturum kodu, ertelenmiş istek veya makbuz yazılmadan) fırlatılır; istemci soğuk yolda **aynı çağrıyı baştan** işletir. Ask'tan önce yazan tek şeyler sayaç/oran rezervasyonları ve judge'dır; bunları kullanan politikalar (`when`, `rate`, `judge`) daemon'da hiç servis edilmez (`fallback: policy uses …`), böylece "daemon yazdı, soğuk yol bir daha yazdı" oluşmaz. **16.12.2026:** `judge.mode: "shadow"` artık servis edilir — gölge yargıç karar sırasında sorulmaz, kuyruğa yazma makbuzdan sonradır (ask'ta oraya hiç varılmaz) ve daemon ask'ı soğuk yola verirken yargıca sormaz; yalnız `enforce` yargıcı `policy uses judge` ile soğuk yola düşer.
 7. **Defter yazımı daemon'da, aynı `Ledger` ile.** Gerekçe: tek yazma kodu (aynı hash zinciri, aynı tek `BEGIN IMMEDIATE`, aynı `synchronous=FULL` fsync); istemcide yazmak ince girişe SQLite+defter modüllerini geri yüklerdi (kazancın çoğu). Her istekte `Ledger` açılıp kapanır (soğuk yolla aynı, "açılamazsa yine karar verilir" dahil); SQLite kilidi daemon'u soğuk yol yazarlarına karşı sıraya sokar. Telegram `getUpdates` tek tüketici sorunu (ADR-002) bu ADR'de **çözülmedi**: ask'lar soğuk yolda kalır.
 8. **Seri işleme.** İstekler tek tek işlenir; her istek istemcinin ortamını ve cwd'sini ödünç alır (soğuk süreç neyi görecekse onu). Eşzamanlılık kazancı yok; kuyruk uzarsa istemci zaman aşımıyla soğuk yola düşer. İstemci zaman aşımıyla vazgeçtiyse sırada bekleyen istek atlanır (çift makbuz yazılmasın); işlenmesi başlamış ve istemcinin vazgeçtiği istek çift makbuz bırakabilir (karar aynı kalır, kayıt iki kez düşer) — kabul edilen sınır.
 9. **Zaman aşımı:** bağlanma + yanıt toplam 150 ms (`OPENGATE_GATED_TIMEOUT_MS`, 20–10000). Her hata/zaman aşımı/bozuk yanıt → soğuk yol; "daemon yok = allow" hiçbir yolda yoktur. `OPENGATE_GATED=0` çalışan daemon'u yok sayar.
@@ -672,3 +673,14 @@ Bu şartlarla, sıcak yol Node tabanına (~60 ms) iner; bir operatör talebi ya 
 **Kapsam dışı:** Claude Code oturum onayı (`onay NNNN`, 10 dk istek / 2 dk kullanım) ve bekleyen onaylayıcıların harness tavanı (~120 sn) bu süreyle değişmez — yalnız Hermes'in "hemen engelle, sonra özdeş çağrı geçer" yolu.
 
 **Kanıt:** `src/approval-ttl.test.ts`, `src/telegram-button-e2e.test.ts` (yerel sahte Telegram HTTP sunucusu), `src/deferred-approval.test.ts`, `src/phone-approvals.test.ts`, `src/doctor.test.ts`. Rehber: `docs/guides/phone-approvals.md`.
+
+## ADR-036 · Model katmanı: `ask` / `inspect` / `delegate` güven katmanları, çıkış sözleşmesi, fail-closed (17.12.2026)
+
+Tam metin ayrı dosyadadır: [`docs/decisions/ADR-036-model-layer.md`](decisions/ADR-036-model-layer.md). Özet: Golden Gate'in
+bir modele istek göndermesi üç ayrı güven katmanıdır ve her birinin sözü ayrıdır — `ask` (araçsız, veri üretir), `inspect`
+(yalnız Golden Gate'in salt-okur depo araçları), `delegate` (kullanıcının kendi harness'i; kapı alarmdır, kafes değil;
+**worktree sandbox değildir**). Üç yeni değişmez kural: K10 kapı yolu `src/models/**` yüklemez; K11 Golden Gate bir model
+adına yan etkili araç çalıştırmaz; K12 model katmanı fail-closed'dır. Çıkış, model taşıyıcısının kendi uç doğrulayıcısından
+geçer (mevcut egress kuralları `fetch`'i denetlemez); alt süreç ortamı izin listesidir; iş durumu SQLite işlemindedir;
+anahtar yoksa kalıcılık kapalıdır ve uzak anahtar desteği şifrelemeden önce gelmez. Tehditler: `docs/threat-model.md` T-27.x.
+Bu ADR kod eklemez.

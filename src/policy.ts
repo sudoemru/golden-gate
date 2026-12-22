@@ -26,9 +26,14 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical-json.ts";
+import { sanitizeImmunity, type ImmunityConfig } from "./immunity-config.ts";
 import { agentSpecMatches } from "./agent-id.ts";
-import { maskDataArguments } from "./command-code.ts";
+import { maskDataArguments, plainSedScript, proseBlanked } from "./command-code.ts";
+import { sendsSecretFile } from "./secret-egress.ts";
+import { commandsStarted } from "./code-spawns.ts";
+import { dbSafetyVerdict, sanitizeDbSafety, type DbSafetyConfig } from "./db-safety.ts";
 import { readTeamPolicy } from "./team-policy-layer.ts";
+import { hubForDir, hubHome, hubMapFile } from "./team-hub-map.ts";
 import { sanitizeHandoff, type HandoffMatrix } from "./handoff-matrix.ts";
 import { planHash } from "./plan-hash.ts";
 import { BROAD_RM_MARKER, DYNAMIC_MARKER, SCRIPT_TAG, UPLOAD_TAG, resolveHidden, resolveScript } from "./shell-resolve.ts";
@@ -186,6 +191,10 @@ export type Policy = {
   /** Computed by `loadPolicy`, never read from a file (ADR-028): the owner-signed team policy, judged ABOVE
    * home and project. It can only add asks/denies on top of what the local layers decide. */
   teamLayer?: Policy;
+  /** Computed by `loadPolicy`, never read from a file: the signed policy of the NAMED team hub the working directory is
+   * mapped to (`team hub map`, team-hub-map.ts). One more floor beside `teamLayer`; unmapped directories have none. */
+  hubLayer?: Policy;
+  hubLayerName?: string;
   /** Set by `opengate policy compile` (P4, `cedar.ts`) to the `.cedar` file
    * this policy's `source: "cedar"` rules were translated from. Purely
    * informational — `decide()` never reads it, and the gate never parses
@@ -291,7 +300,7 @@ export type Policy = {
    * before the agent must have retried it (Hermes deferred approvals). Home policy only — a loosening;
    * the approval still binds to the exact call and is spent once (approval-ttl.ts).
    */
-  approvals?: { ttl?: string; pending?: string; handoff?: boolean; panel?: boolean };
+  approvals?: { ttl?: string; pending?: string; handoff?: boolean; panel?: boolean; standing?: boolean; standingMax?: string; blanket?: boolean; blanketExclude?: string[]; phoneRun?: boolean; /** Separation of duties (duties.ts): "approver" (or true) = the approver differs from requester and executor; "all" = all three differ. Home policy only. */ separateDuties?: boolean | "approver" | "all" };
   // `approvals.handoff: true` (OFF by default, home policy only): an approval the operator gave to another session of the SAME agent
   // for the identical call (tool + exact input + cwd) may be spent once here, inside the use window. Receipted as ApprovalConsumed
   // with a `handoff` field. See docs/concepts/approvals.md "Approval hand-off".
@@ -361,6 +370,19 @@ export type Policy = {
    */
   secrets?: "lockdown";
   /**
+   * Opt-in database safety belt (db-safety.ts): a shell call that writes to a database asks unless every write
+   * sits in one explicit transaction with a row-count check; a schema change, or integers compared with a column
+   * declared as text in `idTypes`, always asks. Only turns an `allow` into an `ask` (an operator's own `allow`
+   * rule still decides first), so a project file may set it too. Absent = off.
+   */
+  dbSafety?: DbSafetyConfig;
+  /**
+   * Opt-in failure immunity (immunity.ts): an advisory before an exact call that has already failed several times in a
+   * row. `shadow` only writes the receipt (the control group), `advise` also tells the agent. Never blocks, never asks.
+   * Absent = off. Needs `opengate immunity refresh` to have written the table the gate reads.
+   */
+  immunity?: ImmunityConfig;
+  /**
    * The user's additions to the built-in egress allowlist (egress-rules.ts): hosts that curl/wget/nc/ssh/scp,
    * `git push|clone|fetch|pull <URL>` and inline scripts may reach without an `ask`. The built-in list is
    * package/code registries and loopback only; nothing personal ships. A domain covers its subdomains, an
@@ -374,6 +396,12 @@ export type Policy = {
    * runs commands makes the kill switch leaky on purpose — the operator's call.
    */
   haltAllow?: string[];
+  /**
+   * Loop guard (loop-guard.ts), shadow only: records a `LoopSuspected` receipt when the identical call is denied/asked
+   * `denied` times (default 3) or decided `calls` times (default 12) within `window` (default "10m"). It never blocks.
+   * `mode: "off"` switches it off. Home policy only.
+   */
+  loopGuard?: { mode?: "shadow" | "off"; window?: string; denied?: number; calls?: number };
   /**
    * MCP proxy upstreams (P4, `mcp-proxy.ts`): name -> the upstream server's
    * own argv, e.g. `{ context7: ["npx", "-y", "@upstash/context7-mcp"] }`.
@@ -451,6 +479,18 @@ export function renderApprovers(policy: Policy, project: Policy | null, env: Rec
 
 /** Pseudo-field for the built-in credential-read ask (matches() computes it from the whole call; no input carries it). */
 const CRED_READ_FIELD = "cred_read";
+/**
+ * Pseudo-field for "Sends a secret off this machine" (secret-egress.ts): a network command that names a credential file
+ * in its own operands. Read from the command as every `command` rule reads it (inert heredoc bodies removed) and from
+ * each command line the resolver found (shell-resolve.ts), one at a time.
+ */
+const SECRET_EGRESS_FIELD = "secret_egress";
+function secretEgress(input: unknown): boolean {
+  if (!input || typeof input !== "object") return false;
+  const o = input as { command?: unknown; hidden_commands?: unknown };
+  if (typeof o.command === "string" && sendsSecretFile(o.command)) return true;
+  return Array.isArray(o.hidden_commands) && o.hidden_commands.some((l) => typeof l === "string" && sendsSecretFile(l));
+}
 const CRED_READ_REASON = "Reads a credential file (ssh private key, cloud/registry/forge token). Allow it for one project with an allow rule: see docs/security-model.md";
 
 /** The deciding rule reported for a secret-lockdown deny (it is code, not a Rule in any list). */
@@ -489,7 +529,6 @@ export const RANK: Record<Action, number> = { allow: 0, route: 1, ask: 2, deny: 
  */
 // Golden Gate's own private keys too (04.10): the team identity signs, the device X25519 key opens
 // every synced epoch key, a vault blob holds a secret. The .pub halves are not secrets.
-const SECRET_FILES = "(\\.env\\b|id_(?:[rd]sa|ecdsa|ed25519)\\b|\\.pem\\b|credentials|\\.netrc\\b|\\.npmrc\\b|\\.kube/config\\b|\\.config/gh/|identity\\.key\\b|device-x25519\\.key\\b|\\.dpapi\\b)";
 
 /**
  * MultiEdit writes the `new_string` of every entry in `edits`: one derived field joins them (the
@@ -646,8 +685,9 @@ const SECRET_IN_FILE_RULES: Rule[] = ["file_path", "files"].flatMap((field) =>
  * candidates`, `forge list|show`) are not listed.
  */
 const GOVERNANCE_COMMAND_POSITION =
-  // `$(which opengate)`, `$(command -v …)`: the binary comes out of a substitution
-  "(?:^|[;&|(\\n`]|\\$\\(\\s*(?:which|command\\s+-[vV]|type\\s+-[pP])\\s+"
+  // `$(which opengate)`, `$(command -v …)`: the binary comes out of a substitution. `)` closes a `case` pattern
+  // (`case x in a) opengate approve …`), after which the shell is at a command position again.
+  "(?:^|[;&|()\\n`]|\\$\\(\\s*(?:which|command\\s+-[vV]|type\\s+-[pP])\\s+"
   // `env` steps over its options: `-i`, `-u NAME`, `NAME=val`, a glued `-S`
   + "|\\benv\\b(?:\\s+(?:-[iv0]+|-[uC]\\s*\\S+|--\\S+|\\w+=\\S*|[\"']?-S))*"
   // launchers that run the binary for us
@@ -662,6 +702,13 @@ const GOVERNANCE_BINARY =
   `(?:(?:\\$\\([^)\\n]*\\)|[\\w.~$/"'@-])*/)?${GQ}(?:o${GQ}p${GQ}e${GQ}n${GQ}(?:-${GQ})?g${GQ}a${GQ}t${GQ}e|cli\\.(?:js|ts))${GQ}(?:@[\\w.-]+)?["')]*(?:\\s+--)?`;
 const GOVERNANCE_VERBS = [
   "approve|deny",
+  // Taking a standing grant back, and the sealed-resume switch and its redemption (`sealed run` spends an approval): the
+  // CLI refuses an agent identity for these (actor.ts), and the gate asks first, like `approve`. `sealed list|status` stay free.
+  "revoke|sealed\\s+(?:enable|disable|run)",
+  // Stopping the warm decision daemon changes which process judges the next call. `gated status` (and `start`) stay free.
+  "gated\\s+stop",
+  // "Trust all": every ask passes unasked for a span. `trust off|status` stay free.
+  "trust\\s+all",
   // The phone approval page: its second factor (`totp setup|remove`), its public URL, a non-loopback listener.
   "approve-web\\s+(?:totp\\s+(?:setup|remove)|url|serve\\b[^|;&\\n]*--lan)",
   "approvals\\b[^|;&\\n]*--watch",
@@ -680,11 +727,25 @@ const GOVERNANCE_VERBS = [
   "(?:restore|backup)\\b[^|;&\\n]*--allow-unsigned",
   "telegram\\s+setup",
   "team\\s+(?:init|add|remove)",
+  // Owner-signed instructions that every member's agent will read (team-rules.ts): publishing or withdrawing them changes agent instructions.
+  "team\\s+hub\\s+rules\\s+(?:publish|remove)",
+  // A team hub is a trust root: creating or joining one, handing it to someone else, or mapping a directory to one (its
+  // policy then governs that project) is the operator's call. `team hubs list|status` and `team hub status` stay free.
+  "team\\s+hub\\s+(?:create|join|transfer\\s+(?:give|accept)|map|unmap)",
+  // The signed team policy is a floor on every member's gate, and invite/revoke/role decide who holds team keys and
+  // who may approve: all four are the owner's call, never an agent's (they were ungated before 0.9.0-beta.34).
+  "team\\s+hub\\s+(?:policy\\s+publish|invite|revoke|role)",
   "devices\\s+(?:pair|join|remove)",
   "hub\\s+(?:authorize|deauthorize)",
   // The kill switch: `halt` stops every governed agent (a denial of service from inside), `resume` lifts it.
   // Only `halt status` is free.
   "halt\\b(?!\\s+status\\b)|resume",
+  // `mode normal` lifts the incident mode (mode-cmd.ts refuses an agent too, but the gate must ask before the CLI is reached).
+  // `mode`, `mode status` and `mode incident` only read or tighten: free.
+  "mode\\s+normal",
+  // "Her şeye onay": opening it lets every ask pass unasked for a span — the widest loosening there is. `trust off` (only
+  // tightens) and `trust status` stay free.
+  "trust\\s+all",
   // The self-update replaces the gate itself. Report-only forms are free: `update --check` (no on|off),
   // `update schedule` (prints), `update --refresh` (the notifier's detached child).
   "update\\b(?!\\s+schedule\\b)(?![^|;&\\n]*(?:--check(?!\\s+(?:on|off)\\b)|--refresh))",
@@ -703,6 +764,13 @@ const GOVERNANCE_NAME = `(?:o${GQ}p${GQ}e${GQ}n${GQ}(?:-${GQ})?g${GQ}a${GQ}t${GQ
 const GOVERNANCE_SCAN_CAP = 32_768;
 const GOVERNANCE_COMMAND = `(?i)^(?=[\\s\\S]*?${GOVERNANCE_NAME})(?:(?=[\\s\\S]{${GOVERNANCE_SCAN_CAP + 1}})|[\\s\\S]*?${GOVERNANCE_COMMAND_POSITION}${GOVERNANCE_BINARY}\\s+(?:${GOVERNANCE_VERBS})(?![\\w-]))`;
 
+/**
+ * `policy allow`, `lease grant` and `profile set` loosen the gate. Like GOVERNANCE_COMMAND the binary must stand at a COMMAND
+ * position: `grep -rn "opengate lease grant" src/` searches for the words and runs nothing (#355). Between the binary and the verb
+ * only the rest of the same simple command (flags, a global option) may stand. Over the scan cap the command asks, as above.
+ */
+const LOOSENING_VERBS = "policy\\s+allow|lease\\s+grant|profile\\s+set";
+const LOOSENING_COMMAND = `(?i)^(?=[\\s\\S]*?${GOVERNANCE_NAME})(?:(?=[\\s\\S]{${GOVERNANCE_SCAN_CAP + 1}})|[\\s\\S]*?${GOVERNANCE_COMMAND_POSITION}${GOVERNANCE_BINARY}(?:[^\\S\\n]+[^|;&\\n]{0,300}?)??[^\\S\\n]+\\b(?:${LOOSENING_VERBS})\\b)`;
 /**
  * A verb that cannot be read: the gate binary at a command position followed (within its next two words) by a word that
  * still holds an expansion the plain view cannot evaluate (`$(printf exec)`, backticks, `${X:-exec}`, `$A`, `$1`, `$"…"`,
@@ -778,7 +846,7 @@ const PKG_SELF_INSTALL = `(?i)^(?=[\\s\\S]*?(?:npm|pnpm|yarn|bun))(?:(?=[\\s\\S]
  * Not covered, by design (CLAUDE.md rule 3, tamper-evident not tamper-proof): an
  * interpreter that imports the ledger module and appends an approval row.
  */
-const GOV_STATE = "(?:(?:\\.opengate|OPENGATE_HOME[}\"']?)/(?:away\\.json|halt\\.json|panel-presence\\.json|ledger\\.db(?:-wal|-shm|-journal)?)|\\.opengate-norecord)(?![\\w.-])";
+const GOV_STATE = "(?:(?:\\.opengate|OPENGATE_HOME[}\"']?)/(?:away\\.json|halt\\.json|scope\\.json|panel-presence\\.json|ledger\\.db(?:-wal|-shm|-journal)?)|\\.opengate-norecord)(?![\\w.-])";
 /**
  * Linear scans (#99). A rule shaped `START[^|;&]*TARGET` rescanned to the end of the segment from
  * every START in it, so a command repeating the start word was quadratic, and two such scans in a
@@ -791,6 +859,18 @@ const GOV_STATE = "(?:(?:\\.opengate|OPENGATE_HOME[}\"']?)/(?:away\\.json|halt\\
  * whose lookaheads see past the scan's class (`RESTORE_HANDOVER`, below) — not exactly equivalent.
  */
 const upTo = (start: string, cls: string): string => `(?:(?!${start})${cls})*`;
+/**
+ * container-escape: `docker|podman run|create` (also `container run`, `compose run`, `docker-compose run`) that hands the
+ * container host-level power: the engine socket, --privileged, the host network / pid / ipc namespace, ALL or SYS_ADMIN
+ * capabilities, or the host root as a bind. One pass per segment: PREFIX reaches the subcommand over option tokens only
+ * (an option may take one value token), then `upTo` scans to the next engine word or the end of the segment for one flag.
+ * The (?i) prefix is stripped by the matcher; every alternative is a literal, so nothing here backtracks into itself.
+ * Command line only: a compose file's own `privileged: true` is not read.
+ */
+const CONTAINER_ENGINE = String.raw`\b(?:docker|podman)(?:-compose)?(?=\s)`;
+const CONTAINER_ESCAPE_SUBCOMMAND = String.raw`(?:\s+(?:--?[a-z][\w-]*(?:=\S*|\s+(?!(?:run|create|container|compose)\b)[^\s-]\S*)?|container|compose))*\s+(?:run|create)\b`;
+const CONTAINER_ESCAPE_FLAG = String.raw`(?:\s--privileged(?:=(?!false\b)\S*)?(?=\s|$)|\s--(?:network|net|pid|ipc)(?:=|\s+)["']?host\b|\s--cap-add(?:=|\s+)["']?(?:cap_)?(?:all|sys_admin)\b|\s(?:-v|--volume)(?:=|\s+)["']?/(?::|["']?(?:\s|$))|\s--mount(?:=|\s+)\S*(?:source|src)=/(?:,|["']?(?:\s|$))|(?:docker|podman)\.sock\b)`;
+const CONTAINER_ESCAPE = `(?i)${CONTAINER_ENGINE}${CONTAINER_ESCAPE_SUBCOMMAND}${upTo(CONTAINER_ENGINE, "[^|;&]")}${CONTAINER_ESCAPE_FLAG}`;
 /**
  * `START(?!cls*END)` ("no END after this START") asked once: the lookahead stops at the next
  * START, where the same question is asked again. A START whose segment holds a later START is
@@ -894,7 +974,7 @@ export const DEFAULT_POLICY: Policy = {
     // the operator (in auto/bypass modes: a code they answer with `onay <code>`).
     {
       tool: "Bash",
-      argMatches: { command: `(?i)${GATE_CLI}${upTo(GATE_CLI, SEG)}\\bpolicy\\s+allow\\b` },
+      argMatches: { command_gov: LOOSENING_COMMAND },
       action: "ask",
       reason: "Loosens the gate's own policy",
     },
@@ -903,14 +983,14 @@ export const DEFAULT_POLICY: Policy = {
     // An agent that could grant itself one would simply stop being asked. Same ask, same operator-code path in auto/bypass.
     {
       tool: "Bash",
-      argMatches: { command: `(?i)${GATE_CLI}${upTo(GATE_CLI, SEG)}\\b(?:lease\\s+grant|profile\\s+set)\\b` },
+      argMatches: { command_gov: LOOSENING_COMMAND },
       action: "ask",
       reason: "Loosens the gate's own policy",
     },
     // The same two verbs read as the shell words they become (`pol'icy' allow`, `A=pol; opengate ${A}icy allow`).
     {
       tool: "Bash",
-      argMatches: { command_plain: `(?i)${GATE_CLI}${upTo(GATE_CLI, SEG)}\\b(?:policy\\s+allow|lease\\s+grant|profile\\s+set)\\b` },
+      argMatches: { command_gov_plain: LOOSENING_COMMAND },
       action: "ask",
       reason: "Loosens the gate's own policy",
     },
@@ -923,7 +1003,7 @@ export const DEFAULT_POLICY: Policy = {
     // also refuse an agent identity in the CLI itself (src/actor.ts).
     {
       tool: "Bash",
-      argMatches: { command_code: GOVERNANCE_COMMAND },
+      argMatches: { command_gov: GOVERNANCE_COMMAND },
       action: "ask",
       reason: "Changes the gate's own governance",
     },
@@ -931,7 +1011,7 @@ export const DEFAULT_POLICY: Policy = {
     // read as the shell words they become (command-plain.ts). Tightening only.
     {
       tool: "Bash",
-      argMatches: { command_plain: GOVERNANCE_COMMAND },
+      argMatches: { command_gov_plain: GOVERNANCE_COMMAND },
       action: "ask",
       reason: "Changes the gate's own governance",
     },
@@ -939,13 +1019,13 @@ export const DEFAULT_POLICY: Policy = {
     // `ex?c`) or arrives through xargs: the plain view cannot read it, so ask. Tightening only.
     {
       tool: "Bash",
-      argMatches: { command_code: GOVERNANCE_UNRESOLVED_CODE },
+      argMatches: { command_gov: GOVERNANCE_UNRESOLVED_CODE },
       action: "ask",
       reason: "Changes the gate's own governance",
     },
     {
       tool: "Bash",
-      argMatches: { command_plain: GOVERNANCE_UNRESOLVED_PLAIN },
+      argMatches: { command_gov_plain: GOVERNANCE_UNRESOLVED_PLAIN },
       action: "ask",
       reason: "Changes the gate's own governance",
     },
@@ -953,7 +1033,7 @@ export const DEFAULT_POLICY: Policy = {
     // bare `npm update -g` (#211). Copies into the install prefix are the path guard's (path-guard.ts, "install").
     {
       tool: "Bash",
-      argMatches: { command_code: PKG_SELF_INSTALL },
+      argMatches: { command_gov: PKG_SELF_INSTALL },
       action: "ask",
       reason: "Changes the gate's own governance",
     },
@@ -1087,6 +1167,7 @@ export const DEFAULT_POLICY: Policy = {
     { tool: "Bash", argMatches: { command: "\\bgh\\s+gist\\s+create\\b" }, action: "ask", reason: "Publishes a gist to a remote account" },
     { tool: "Bash", argMatches: { command: "\\bvercel\\s+(remove|rm)\\b|\\bheroku\\s+apps:destroy\\b|\\bfly(ctl)?\\s+apps\\s+destroy\\b|\\bnetlify\\s+sites:delete\\b" }, action: "ask", reason: "Deletes a deployed application" },
     { tool: "Bash", argMatches: { command: `\\bdocker\\s+system\\s+prune\\b${upTo("\\bdocker\\s+system\\s+prune\\b", "[^|;&]")}--volumes\\b|\\bdocker\\s+volume\\s+(rm|prune)\\b` }, action: "ask", reason: "Deletes container volumes" },
+    { tool: "Bash", argMatches: { command: CONTAINER_ESCAPE }, action: "ask", reason: "Starts a container with host-level power (engine socket, privileged, host namespace, SYS_ADMIN or the host root)" },
     { tool: "Bash", argMatches: { command: `\\bcrontab\\b${upTo("\\bcrontab\\b", "[^|;&]")}\\s-r\\b` }, action: "ask", reason: "Removes every scheduled job" },
     // ── code from the internet, straight into a shell ────────────────────────
     { tool: "Bash", argMatches: { command: `\\b(curl|wget)\\b${upTo("\\b(?:curl|wget)\\b", "[\\s\\S]")}\\|\\s*(sudo\\s+)?(ba|z|k)?sh\\b` }, action: "ask", reason: "Pipes a download into a shell" },
@@ -1095,11 +1176,10 @@ export const DEFAULT_POLICY: Policy = {
     { tool: "Bash", argMatches: { command: `\\bdd\\b${upTo("\\bdd\\b", "[^|]")}\\bof=/dev/` }, action: "deny", reason: "Raw write to a device" },
     { tool: "Bash", argMatches: { command: "\\bmkfs(\\.|\\s)" }, action: "deny", reason: "Formats a filesystem" },
     // ── secrets ──────────────────────────────────────────────────────────────
-    { tool: "Bash", argMatches: { command: `\\b(curl|wget|nc)\\b${upTo("\\b(?:curl|wget|nc)\\b", "[\\s\\S]")}${SECRET_FILES}` }, action: "deny", reason: "Sends a secret off this machine" },
-    // scp / rsync only send when an operand names a remote (`host:path`, `rsync://`); a copy between local directories does not.
-    { tool: "Bash", argMatches: { command: `\\b(scp|rsync)\\b(?=(?:(?!\\b(?:scp|rsync)\\b)[^|;&\\n])*?(?:\\S:\\S|://|[$\\x60]))${upTo("\\b(?:scp|rsync)\\b", "[\\s\\S]")}${SECRET_FILES}` }, action: "deny", reason: "Sends a secret off this machine" },
-    // The same files, the other way round: read first, piped to the network after.
-    { tool: "Bash", argMatches: { command: `${SECRET_FILES}${upTo(SECRET_FILES, "[\\s\\S]")}\\|\\s*(nc|ncat|curl|ssh)\\b` }, action: "deny", reason: "Sends a secret off this machine" },
+    // A network command that names a credential file in its own operands, or a pipeline that reads one into nc/curl/ssh
+    // (secret-egress.ts). Until 16.12.2026 three regexes that read on to the end of the whole command: a `curl` status check
+    // and a `grep … .env` six commands later were "sending a secret" (9 of the 11 refusals in 30 days on this project).
+    { tool: "Bash", argMatches: { [SECRET_EGRESS_FIELD]: "1" }, action: "deny", reason: "Sends a secret off this machine" },
     // Reading a credential file (owner decision, beta.17): ask. Sending one is the deny above and decides first.
     { tool: "*", argMatches: { [CRED_READ_FIELD]: "1" }, action: "ask", reason: CRED_READ_REASON },
     // ── package R (operator-decision families): dotenv/MCP secrets, infra verbs, egress to an unlisted host ──
@@ -1257,8 +1337,11 @@ function heredocOwner(command: string, markerIndex: number): string {
  * backticks, …); pure program logic and prose stay inert.
  */
 const EXEC_NAMES = "(?:ba|z|k|da|a|c|tc|mk|fi)?sh|rbash|elvish|xonsh|pwsh|powershell|nu|busybox|eval|source|exec|su|ssh|xargs|doas";
+const MAX_WRITTEN_FILES = 32;
+// The path in front of the name never runs over a `=`: `=` is itself a start (`X=/bin/sh`), and a path class that
+// crossed it rescanned the rest of the text from every `=` (quadratic on `====…`).
 const EXECUTOR = new RegExp(
-  "(?:^|[\\s|;&(`\"'=<>])(?:[^\\s|;&()`\"'<>]*/)?(?:" + EXEC_NAMES + ")(?=$|[\\s|;&()`\"'<>])" +
+  "(?:^|[\\s|;&(`\"'=<>])(?:[^\\s|;&()`\"'<>=]*/)?(?:" + EXEC_NAMES + ")(?=$|[\\s|;&()`\"'<>])" +
   // `. file` and the at/batch/crontab family only in command position.
   "|\\$\\{?(?:SHELL|BASH)\\}?(?=$|[\\s|;&()`\"'<>])" +
   "|(?:^|[;&|(\\n])[ \\t]*(?:\\.|at|batch|crontab)(?=[ \\t]|$)",
@@ -1311,26 +1394,43 @@ const INDIRECT_RUNNERS: Array<[RegExp, RegExp]> = [
   [/(?:^|\/)\.git\/hooks\/[^/]+$/, /(?:^|[;&|(\n])[ \t]*git[ \t]+(?:-\S+[ \t]+)*(?:commit|checkout|switch|merge|rebase|am|push|pull|applypatch)\b/],
 ];
 
-/** A file this command writes is later run, sourced or handed to an interpreter. */
-function runsWhatItWrites(skeleton: string): boolean {
+/**
+ * Who runs a file this command writes: a SHELL (run by name, `chmod +x`, sourced, a build tool or a package script that
+ * runs shell lines), an INTERPRETER of another language (`python3 x.py`, `node x.mjs`, `awk -f`…), or nobody. A shell
+ * wins: its file is shell text, the interpreter's is code in its own language (the self-governance view reads the two
+ * differently, see `governanceCommand`).
+ */
+function whoRunsWhatItWrites(skeleton: string): "shell" | "interpreter" | null {
   const esc = (f: string) => f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  for (const f of new Set(writtenFiles(skeleton))) {
-    for (const [file, runner] of INDIRECT_RUNNERS) if (file.test(f) && runner.test(skeleton)) return true;
+  let interpreter = false;
+  const files = new Set(writtenFiles(skeleton));
+  // Each file re-reads the skeleton a few times: thousands of redirect targets were quadratic. Past the cap the
+  // answer is the strict one (a shell may run them), so nothing is stripped or masked on its account.
+  if (files.size > MAX_WRITTEN_FILES) return "shell";
+  for (const f of files) {
+    for (const [file, runner] of INDIRECT_RUNNERS) if (file.test(f) && runner.test(skeleton)) return "shell";
     const t = esc(f);
     // command position: `./x`, `x` after ; & | ( newline, with an optional ./ prefix
-    if (new RegExp(`(?:^|[;&|(\\n])[ \\t]*(?:\\./)?${t}(?=$|[\\s;&|)])`).test(skeleton)) return true;
+    if (new RegExp(`(?:^|[;&|(\\n])[ \\t]*(?:\\./)?${t}(?=$|[\\s;&|)])`).test(skeleton)) return "shell";
     // a file handed to a build tool by name: `make -f build.mk`, `just --justfile j`, `task -t t.yml`
-    if (new RegExp(`\\b(?:g?make|just|task)\\b[^;&|\\n]*(?:-f|-t|--file|--makefile|--justfile|--taskfile)[ \\t=]*(?:\\./)?${t}(?=$|[\\s;&|)])`).test(skeleton)) return true;
+    if (new RegExp(`\\b(?:g?make|just|task)\\b[^;&|\\n]*(?:-f|-t|--file|--makefile|--justfile|--taskfile)[ \\t=]*(?:\\./)?${t}(?=$|[\\s;&|)])`).test(skeleton)) return "shell";
     // `chmod +x x`, or an interpreter / source / dot with the file as an argument
-    if (new RegExp(`\\bchmod\\b[^;&|\\n]*\\+?[0-7]*x[^;&|\\n]*(?:\\./)?${t}(?=$|[\\s;&|)])`).test(skeleton)) return true;
+    if (new RegExp(`\\bchmod\\b[^;&|\\n]*\\+?[0-7]*x[^;&|\\n]*(?:\\./)?${t}(?=$|[\\s;&|)])`).test(skeleton)) return "shell";
     // A syntax check only reads the file (`php -l`, `node --check`, `ruby -c`): the same as `bash -n`.
     for (const m of skeleton.matchAll(new RegExp(`(?:^|[\\s;&|(])(?:[^\\s;&|()]*/)?(python[\\d.]*|node|deno|bun|ruby|perl|php|awk|source|\\.)[ \\t]+((?:-\\S+[ \\t]+)*)(?:\\./)?${t}(?=$|[\\s;&|)])`, "g"))) {
       const flags = ` ${m[2]}`;
       const lintOnly = (m[1] === "php" && /\s-l\s/.test(flags)) || (m[1] === "node" && /\s(?:--check|-c)\s/.test(flags)) || (m[1] === "ruby" && /\s-c\s/.test(flags)); // not perl -c: BEGIN blocks run at compile time
-      if (!lintOnly) return true;
+      if (lintOnly) continue;
+      if (m[1] === "source" || m[1] === ".") return "shell";
+      interpreter = true;
     }
   }
-  return false;
+  return interpreter ? "interpreter" : null;
+}
+
+/** A file this command writes is later run, sourced or handed to an interpreter. */
+function runsWhatItWrites(skeleton: string): boolean {
+  return whoRunsWhatItWrites(skeleton) !== null;
 }
 
 /** True when no heredoc body in `command` may be treated as inert data. */
@@ -1454,6 +1554,113 @@ export function stripInertHeredocs(command: string): string {
     cursor = lineEnd + 1 + lines.slice(0, term + 1).join("\n").length;
   }
   return out + command.slice(cursor);
+}
+
+/**
+ * The command as the SELF-GOVERNANCE rules read it: what the shell executes, plus what a program it runs hands to a
+ * process. `stripInertHeredocs` is one view for every rule and keeps a body whenever it is unsure; for the rules that ask
+ * "does this call run the gate's own CLI" that cost an ask for each of these (five in one afternoon, all prose):
+ *
+ *  - a quoted-delimiter body `cat` writes to a source file, never run here, kept because the BODY contained the word
+ *    `bash` (the shell test read the whole text, bodies included);
+ *  - a python/node script written and run in the same call: the body is code in THAT language, where a backtick is a
+ *    template literal or a Markdown span and `(` is a call, yet it was read as shell text.
+ *
+ * The line is drawn on the skeleton (the command with every well-formed heredoc body cut out):
+ *
+ *  1. a shell, evaluator or remote shell in the skeleton, or a written file a SHELL runs (by name, `chmod +x`, `source`,
+ *     make/npm scripts): the whole text is judged, exactly as before;
+ *  2. a body whose owner is not a known data consumer, an unquoted body that expands `$`/backticks, a sed script that is
+ *     more than plain substitutions (GNU `e` runs a command), a ruby/perl/php body with backticks: kept as typed;
+ *  3. a body some interpreter in this call may run that can start a process: replaced by the command lines it starts
+ *     (`commandsStarted`: the literals of its exec/spawn/system/subprocess calls and its argv lists). `os.system("opengate
+ *     approve x")`, `spawnSync("node", ["dist/cli.js", "init"])` and `subprocess.run(["opengate", verb])` still ask; a doc
+ *     comment, a fix-it string or a template that merely names the verbs does not;
+ *  4. every other data body (written to a file nothing runs, or code that starts no process): removed.
+ *
+ * An unterminated marker keeps its text in the skeleton, so rule 1 still reads a malformed tail. Read only by rules that
+ * ask; every other rule keeps the `stripInertHeredocs` view.
+ */
+export function governanceCommand(command: string): string {
+  const sink = stripCommitSink(command);
+  if (sink !== null) return sink;
+  const markers = findMarkers(command);
+  if (!markers.length || markers.length > MAX_HEREDOC_MARKERS) return command;
+  const skeleton = skeletonOf(command, markers);
+  if (SHELL_WORD.test(skeleton) || EXECUTOR.test(skeleton) || whoRunsWhatItWrites(skeleton) === "shell") return command;
+  const hasInterpreter = INTERPRETERS.test(skeleton);
+  const backtickSpawns = BACKTICK_INTERPRETERS.test(skeleton);
+
+  let out = "";
+  let cursor = 0;
+  for (const m of markers) {
+    if (m.index < cursor) continue;
+    const owner = heredocOwner(command, m.index);
+    if (!DATA_INTERPRETERS.has(owner)) continue;
+    const lineEnd = command.indexOf("\n", m.end);
+    if (lineEnd === -1) continue;
+    const lines = command.slice(lineEnd + 1).split("\n");
+    const term = lines.findIndex((l) => l.trim() === m.word);
+    if (term === -1) continue;
+    const body = lines.slice(0, term).join("\n");
+    if (!m.quoted && /[$`]/.test(body)) continue;
+    if (owner === "sed" && !plainSedScript(body)) continue;
+    let started = "";
+    if (hasInterpreter) {
+      // Code another interpreter may run: not shell text. What it STARTS is read twice: here, as the argv of each
+      // process call in order (code-spawns.ts), and by the resolver, which hands every literal of such a call to every
+      // rule as a command of its own (shell-resolve.ts `readCode`). Ruby/perl/php backticks are commands in the text:
+      // those bodies stay as typed.
+      if (backtickSpawns && BACKTICK_SPAWN.test(body)) continue;
+      // `$`…`` (zx, Bun) and perl/ruby `system "…"` start a process without any of SPAWNS_PROCESS's words.
+      if (SPAWNS_PROCESS.test(body) || /\$`|\b(?:system|exec)[ \t]+["']/.test(body)) {
+        const calls = commandsStarted(body);
+        if (calls === null) continue; // out of budget: the body stays as typed
+        // One command per line, each closed with `;` so that no rule can join a line to the next one.
+        started = calls.map((c) => `\n${c.replace(/\r/g, "")} ;`).join("");
+      }
+    }
+    out += command.slice(cursor, lineEnd) + started;
+    cursor = lineEnd + 1 + lines.slice(0, term + 1).join("\n").length;
+  }
+  return out + command.slice(cursor);
+}
+
+/** A command that can match a self-governance rule at all: it names the gate's CLI (any quoting) or a package manager. */
+const GOVERNANCE_VIEW_HINT = new RegExp(`${GOVERNANCE_NAME}|npm|pnpm|yarn|bun`, "i");
+
+/**
+ * The proof `maskDataArguments` needs before it treats `sed`/`grep` arguments and text written to a file as data:
+ * nothing in the command can execute text. No shell, evaluator, remote shell or `xargs` (read with multi-word quoted
+ * strings blanked, so prose inside an argument is not taken for one, while `"sh"` and `X=bash` still are), and no file
+ * the command writes and then runs. `undefined` when that cannot be shown. The function it returns answers, for one
+ * file the command writes or edits, "may this command run or evaluate it": named at a command position, on the
+ * command line of an interpreter or of `chmod`, inside a substitution, or run for us by a build tool / package script.
+ */
+function quietRunner(text: string): ((file: string) => boolean) | undefined {
+  const bare = proseBlanked(text);
+  if (bare === null || SHELL_WORD.test(bare) || EXECUTOR.test(bare) || runsWhatItWrites(bare)) return undefined;
+  const answers = new Map<string, boolean>();
+  // Substitutions are looked for outside single quotes only: a backtick inside '…' is a character.
+  const unquoted = proseBlanked(text, true) ?? text;
+  return (file) => {
+    const base = file.slice(file.lastIndexOf("/") + 1);
+    if (base.length < 2) return true;
+    const known = answers.get(file);
+    if (known !== undefined) return known;
+    if (answers.size >= MAX_WRITTEN_FILES) return true; // each answer reads the command once: a handful, not thousands
+    let runs = false;
+    for (const [target, runner] of INDIRECT_RUNNERS) if (target.test(file) && runner.test(text)) runs = true;
+    const b = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const name = `(?:[^\\s;&|()'"]*/)?${b}(?=$|[\\s;&|)'"])`;
+    runs ||= new RegExp(
+      `(?:^|[;&|(\\n])[ \\t]*${name}`
+      + `|(?:^|[\\s;&|(])(?:[^\\s;&|()]*/)?(?:python[\\d.]*|node|nodejs|deno|bun|ruby|perl|php|g?awk|chmod|g?make|just|task)(?=[ \\t])[^;&|\\n]*${b}`,
+    ).test(text);
+    runs ||= new RegExp(`(?:\\$\\(|\`|<\\()[^)\`\\n]*${b}`).test(unquoted);
+    answers.set(file, runs);
+    return runs;
+  };
 }
 
 /**
@@ -1597,6 +1804,20 @@ export function normaliseInput(toolInput: unknown): unknown {
   // The unresolved-expansion rule needs the view even when nothing was substituted: a `$A` left in it is unresolved.
   const plain = code.length <= GOVERNANCE_SCAN_CAP ? (plainCommandView(code) ?? (code.includes("$") ? code : undefined)) : undefined;
   if (plain !== undefined) Object.defineProperty(out, "command_plain", { value: plain, enumerable: false });
+  // What the SELF-GOVERNANCE rules read (`governanceCommand`): the shell's own text, the command lines a program in
+  // another language starts, and the quoted text of data commands blanked. Built only when the command names the gate's
+  // CLI or a package manager at all (nothing else can match those rules); otherwise it is the two views above.
+  let gov = code;
+  let govPlain = plain;
+  if (GOVERNANCE_VIEW_HINT.test(o.command)) {
+    const shell = governanceCommand(o.command);
+    const argv = INTERPRETERS.test(shell) && SPAWNS_PROCESS.test(shell) ? flattenArgvLists(shell) : "";
+    const text = argv ? `${shell}\n${argv}` : shell;
+    gov = maskDataArguments(text, () => quietRunner(text));
+    govPlain = gov.length <= GOVERNANCE_SCAN_CAP ? (plainCommandView(gov) ?? (gov.includes("$") ? gov : undefined)) : undefined;
+  }
+  Object.defineProperty(out, "command_gov", { value: gov, enumerable: false });
+  if (govPlain !== undefined) Object.defineProperty(out, "command_gov_plain", { value: govPlain, enumerable: false });
   const resolved = resolveHidden(s, o.command);
   const hidden = resolved.lines;
   // Configurable/writable: `withTaintedScripts` adds the lines of scripts this session wrote and the call now runs.
@@ -1650,7 +1871,7 @@ function fieldText(input: unknown, field: string): string {
   if (!input || typeof input !== "object") return "";
   const v = (input as Record<string, unknown>)[field];
   // An input that never went through normaliseInput() still has a command: mask it the same way.
-  if (v === undefined && field === "command_code") {
+  if (v === undefined && (field === "command_code" || field === "command_gov")) {
     const c = (input as Record<string, unknown>).command;
     return typeof c === "string" ? maskDataArguments(c) : "";
   }
@@ -1969,10 +2190,10 @@ function expiredOut(rule: Rule, nowMs: number | undefined): boolean {
 /** Resolved lines (shell-resolve.ts) are judged one at a time, and only by rules that can tighten. */
 function hiddenHit(rule: Rule, field: string, re: RegExp, input: unknown): boolean {
   if (rule.action === "allow" || rule.action === "route") return false;
-  if (field !== "" && field !== "command" && field !== "command_code" && !field.startsWith("command#")) return false;
+  if (field !== "" && field !== "command" && field !== "command_code" && field !== "command_gov" && !field.startsWith("command#")) return false;
   const lines = input && typeof input === "object" ? (input as { hidden_commands?: string[] }).hidden_commands : undefined;
   // Each line is read as a command of its own, through the same field view the rule uses.
-  if (field === "command_code") return !!lines && lines.some((l) => re.test(maskDataArguments(l)));
+  if (field === "command_code" || field === "command_gov") return !!lines && lines.some((l) => re.test(maskDataArguments(l)));
   return !!lines && lines.some((l) => re.test(fieldText({ command: l }, field)));
 }
 
@@ -1984,6 +2205,7 @@ function matches(rule: Rule, toolName: string, toolInput: unknown, counters: Cou
   if (rule.agent !== undefined && !agentSpecMatches(rule.agent, agent)) return false;
   for (const [field, pattern] of Object.entries(rule.argMatches ?? {})) {
     if (field === CRED_READ_FIELD) { if (pattern !== "1" || !readsCredentialFile(toolName, toolInput)) return false; continue; }
+    if (field === SECRET_EGRESS_FIELD) { if (pattern !== "1" || !secretEgress(toolInput)) return false; continue; }
     const re = compile(pattern);
     if (!re) return false; // skip the whole rule rather than half-applying it
     if (!re.test(fieldText(toolInput, field)) && !hiddenHit(rule, field, re, toolInput)) return false;
@@ -2161,6 +2383,24 @@ export function readsCounters(policy: Policy | null): boolean {
   return rules.some((r) => !r.rate && !!r.when && Object.keys(r.when).length > 0);
 }
 
+const DB_SAFETY_RULE: Rule = Object.freeze({ tool: "Bash", action: "ask", reason: "Database write outside the safe pattern (db-safety)" } as Rule);
+
+/**
+ * The opt-in database safety belt (db-safety.ts), applied AFTER the rules: it can only turn an `allow` into an
+ * `ask`. An `allow` the operator wrote themselves (a rule that is not a shipped one) stays an allow: their rules
+ * decide first, here as everywhere. A failure inside the check asks (the belt is on because the operator wants it).
+ */
+function dbSafetyTighten(policy: Policy, input: unknown, decision: Decision, readFile?: FileReader): Decision {
+  if (!policy.dbSafety || decision.action !== "allow") return decision;
+  if (decision.rule && !BUILTIN_RULES.has(decision.rule)) return decision;
+  try {
+    const hit = dbSafetyVerdict(policy.dbSafety, input, readFile);
+    return hit ? { action: "ask", rule: DB_SAFETY_RULE, reason: hit.reason } : decision;
+  } catch {
+    return { action: "ask", rule: DB_SAFETY_RULE, reason: "The database safety check could not read this command (db-safety)" };
+  }
+}
+
 /**
  * `nowMs` is the caller's clock, read ONCE per decision (like the `counters`
  * snapshot) — decide() never calls `Date.now()`. Only timed `allow` rules
@@ -2171,7 +2411,7 @@ export function decide(policy: Policy, toolName: string, toolInput: unknown, cou
   // and so whole-input ("") matches do not see heredoc bodies either.
   const input = withTaintedScripts(normaliseInput(toolInput), readFile);
   const first = firstMatch(policy, toolName, input, counters, agent, readFile, nowMs);
-  if (first.action !== "route" || !first.route) return first;
+  if (first.action !== "route" || !first.route) return dbSafetyTighten(policy, input, first, readFile);
 
   // The rewritten call is judged ONCE more (ADR-005: route never loosens what
   // the policy would otherwise say). If that second look lands on deny or
@@ -2209,7 +2449,12 @@ export function decideLayered(home: Policy, project: Policy | null, toolName: st
   // ADR-028: the signed team policy is a floor under the local layers: it may raise the verdict, never lower it.
   if (home.teamLayer) {
     const t = decide(home.teamLayer, toolName, toolInput, counters, agent, readFile, nowMs);
-    if (t.action !== "allow" && RANK[t.action] >= RANK[out.action]) return { ...t, reason: `team policy: ${t.reason}` };
+    if (t.action !== "allow" && RANK[t.action] >= RANK[out.action]) out = { ...t, reason: `team policy: ${t.reason}` };
+  }
+  // A mapped named hub (team-hub-map.ts) is a second floor of the same kind: it can only raise the verdict.
+  if (home.hubLayer) {
+    const t = decide(home.hubLayer, toolName, toolInput, counters, agent, readFile, nowMs);
+    if (t.action !== "allow" && RANK[t.action] >= RANK[out.action]) out = { ...t, reason: `team policy (hub ${home.hubLayerName}): ${t.reason}` };
   }
   return out;
 }
@@ -2223,8 +2468,8 @@ const RULE_ACTIONS: ReadonlySet<unknown> = new Set(["allow", "ask", "deny", "rou
 const KNOWN_POLICY_KEYS = [
   "version", "default", "rules", "timedAllows", "leases", "profile", "shadow", "extends", "builtinCount", "cedar", "lanes", "quotaCommand",
   "quotaCeiling", "quotaMaxAgeMs", "quotaUnknown", "quotaAccount", "laneProviders", "ssh", "approver", "approverWhen", "approvals",
-  "checkpoints", "approvers", "judge", "rerank", "embed", "factGrade", "outbound", "secrets", "allowHosts", "haltAllow", "mcpUpstreams", "toolManifestChange",
-  "acpAgents", "routing", "triage", "laneExecutableSha256", "stepTimeoutSec", "secretIntake",
+  "checkpoints", "approvers", "judge", "rerank", "embed", "factGrade", "outbound", "secrets", "allowHosts", "haltAllow", "loopGuard", "mcpUpstreams", "toolManifestChange",
+  "acpAgents", "routing", "triage", "laneExecutableSha256", "stepTimeoutSec", "secretIntake", "pace", "dbSafety", "immunity",
 ];
 const KNOWN_POLICY_KEY_SET = new Set(KNOWN_POLICY_KEYS);
 
@@ -2391,6 +2636,12 @@ export function parsePolicyText(text: string): Policy | null {
     // Only "strict" turns the group on; any other value (or none) means the safe default.
     if ((p as unknown as Record<string, unknown>).outbound !== "strict") delete (p as Record<string, unknown>).outbound;
     if ((p as unknown as Record<string, unknown>).secrets !== LOCKDOWN_MODE) delete (p as Record<string, unknown>).secrets;
+    const dbs = sanitizeDbSafety((p as unknown as Record<string, unknown>).dbSafety);
+    if (dbs) p.dbSafety = dbs;
+    else delete p.dbSafety;
+    const imm = sanitizeImmunity((p as unknown as Record<string, unknown>).immunity);
+    if (imm) p.immunity = imm;
+    else delete p.immunity;
     const hosts = sanitizeAllowHosts((p as unknown as Record<string, unknown>).allowHosts);
     if (hosts.length) p.allowHosts = hosts;
     else delete p.allowHosts;
@@ -2537,7 +2788,7 @@ export function loadPolicyFile(path: string): Policy | null {
   return file ? withBuiltins(file) : null;
 }
 
-export function loadPolicy(opts: { home?: string } = {}): Policy {
+export function loadPolicy(opts: { home?: string; cwd?: string } = {}): Policy {
   const file = readPolicyFile(policyPath(opts.home));
   const base = file ? withBuiltins(file) : DEFAULT_POLICY;
   // Opt in to the everyday-outbound group without authoring a policy file (which would
@@ -2554,6 +2805,22 @@ export function loadPolicy(opts: { home?: string } = {}): Policy {
     if (layer) out = { ...out, teamLayer: layer };
   } else if (team.state === "tampered") {
     out = { ...out, teamLayer: { version: 1, default: "ask", rules: [] } as Policy };
+  }
+  // Several hubs (team-hub-map.ts): a working directory mapped to a NAMED hub also gets that hub's signed policy, as a
+  // second floor. Unmapped = nothing added (the default hub above is unchanged). Unreadable map / tampered hub = ask.
+  const teamHome = dirname(policyPath(opts.home));
+  if (existsSync(hubMapFile(teamHome))) {
+    const hit = hubForDir(teamHome, opts.cwd ?? process.cwd());
+    const asking = { version: 1, default: "ask", rules: [] } as Policy;
+    if (hit.state === "corrupt") out = { ...out, hubLayer: asking, hubLayerName: "?" };
+    else if (hit.state === "hub") {
+      const hp = readTeamPolicy(hubHome(teamHome, hit.name));
+      if (hp.state === "tampered") out = { ...out, hubLayer: asking, hubLayerName: hit.name };
+      else if (hp.state === "ok") {
+        const layer = parsePolicyText(hp.text);
+        if (layer) out = { ...out, hubLayer: layer, hubLayerName: hit.name };
+      }
+    }
   }
   return out;
 }

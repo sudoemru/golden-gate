@@ -154,7 +154,14 @@ export class MemoryStore {
     const rows = scope
       ? this.db.prepare("SELECT * FROM memories WHERE scope = ? ORDER BY id").all(scope)
       : this.db.prepare("SELECT * FROM memories ORDER BY id").all();
-    return (rows as Row[]).map((r) => this.hydrate(r));
+    // One statement for every fact's sources, not one per fact: with 9,340 facts the per-fact lookups were
+    // 440 ms of a 480 ms read (measurement.md §5.97), paid by every prompt hint and every recall.
+    const sources = new Map<number, number[]>();
+    for (const s of this.db.prepare("SELECT memory_id, event_id FROM memory_sources ORDER BY memory_id, event_id").all() as Array<{ memory_id: number; event_id: number }>) {
+      const list = sources.get(s.memory_id);
+      if (list) list.push(s.event_id); else sources.set(s.memory_id, [s.event_id]);
+    }
+    return (rows as Row[]).map((r) => this.hydrate(r, sources.get(r.id) ?? []));
   }
 
   /** Only what still stands. This is what recall reads. */
@@ -269,7 +276,7 @@ export class MemoryStore {
     return out;
   }
 
-  private hydrate(r: Row): Memory {
+  private hydrate(r: Row, sources?: number[]): Memory {
     return {
       id: r.id,
       kind: r.kind as MemoryKind,
@@ -280,7 +287,7 @@ export class MemoryStore {
       validFromEvent: r.valid_from_event,
       invalidatedByEvent: r.invalidated_by_event,
       supersededBy: r.superseded_by,
-      sourceEventIds: this.sourcesOf(r.id),
+      sourceEventIds: sources ?? this.sourcesOf(r.id),
     };
   }
 }

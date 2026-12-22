@@ -1,6 +1,6 @@
 import { createHash, createPublicKey } from "node:crypto";
 import { lstat, readdir, readFile } from "node:fs/promises";
-import { mkdirSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { hostname as osHostname, networkInterfaces, type NetworkInterfaceInfo } from "node:os";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { join, resolve } from "node:path";
@@ -165,7 +165,7 @@ async function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
 export type HubServerOptions = { dir: string; host?: string; port?: number; now?: () => number; limits?: Partial<HubLimits>; onError?: (err: unknown) => void };
 export type RunningHub = { server: Server; url: string; port: number; dir: string; keys: AuthorizedKeys; close(): Promise<void> };
 
-export function createHubHandler(options: { dir: string; now?: () => number; limits?: Partial<HubLimits>; onError?: (err: unknown) => void }): {
+export function createHubHandler(options: { dir: string; now?: () => number; limits?: Partial<HubLimits>; onError?: (err: unknown) => void; /** Named hub served under `<dir>/hubs/<name>`: only changes the hint in the 403 message. */ hubName?: string }): {
   handle(req: IncomingMessage, res: ServerResponse): void; close(): void; keys: AuthorizedKeys;
 } {
   const dir = resolve(options.dir);
@@ -313,6 +313,10 @@ export function createHubHandler(options: { dir: string; now?: () => number; lim
         let publicKey: string;
         try { publicKey = parsePublicKey(String(input?.publicKey ?? "")); } catch { throw new HttpError(400, "not an ed25519 public key"); }
         const fingerprint = fingerprintOf(publicKey);
+        // An invite's one-time key (named `invite-…` by createInviteOnHub) admits exactly one device.
+        if (signer!.fingerprint !== fingerprint && keys.get(signer!.fingerprint)?.name.startsWith("invite-") && keys.list().some((k) => k.by === signer!.fingerprint)) {
+          throw new HttpError(403, "this invite key has already admitted a device");
+        }
         const result = keys.add({ fingerprint, publicKey, name: typeof input.name === "string" ? input.name : "", by: signer!.fingerprint });
         return { status: 201, json: { fingerprint, result } };
       }
@@ -352,7 +356,7 @@ export function createHubHandler(options: { dir: string; now?: () => number; lim
     const member = signed !== null && keys.has(signed.fingerprint);
     if (access(route) === "member") {
       if (!signed) return fail(401, "this hub answers only requests signed by an authorized device");
-      if (!member) return fail(403, `device ${signed.fingerprint} is not authorized on this hub; on the hub host run: opengate hub authorize ${signed.fingerprint}`);
+      if (!member) return fail(403, `device ${signed.fingerprint} is not authorized on this hub; on the hub host run: opengate hub authorize ${signed.fingerprint}${options.hubName ? ` --hub ${options.hubName}` : ""}`);
     }
     if (!member && !buckets.take(who, now)) return send(res, 429, { error: "too many requests; slow down" });
     const limit = route.op === "put" ? MAX_BLOB_BYTES : route.op === "pair-put" ? limits.mailboxBytes : route.op === "authorize" ? limits.keyBytes : 0;
@@ -394,10 +398,66 @@ export function createHubHandler(options: { dir: string; now?: () => number; lim
   };
 }
 
+/** A named hub: one client's hub on a shared server. Same shape as a team-hub name. */
+export const SERVED_HUB_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+/** Where a named hub's files live: `<dir>/hubs/<name>`, a directory of its own (records, `.hub/authorized.json`, pairing mailboxes). */
+export function namedHubDir(dir: string, name: string): string {
+  if (!SERVED_HUB_NAME.test(name)) throw new Error(`invalid hub name '${name}' — lowercase letters, digits, dash, underscore (max 32)`);
+  return join(resolve(dir), "hubs", name);
+}
+
+/**
+ * One process, several hubs. A request for `<prefix>/v1/...` is served from the hub directory named by the LAST path segment of
+ * the prefix (`https://hub.example.com/himex/v1/heads` → `<dir>/hubs/himex`), each with its own authorized keys, replay cache and
+ * watchers, so a key authorized on one hub means nothing on another and one hub's files are never reachable through another's name.
+ * A name whose directory does not exist is a 404 and creates nothing (create one with `opengate hub authorize <fp> --hub <name>`).
+ * No prefix, or a server with no `hubs/` directory at all, is the single hub in `<dir>` itself, exactly as before.
+ */
+export function createHubRouter(options: { dir: string; now?: () => number; limits?: Partial<HubLimits>; onError?: (err: unknown) => void }): {
+  handle(req: IncomingMessage, res: ServerResponse): void; close(): void; keys: AuthorizedKeys;
+} {
+  const dir = resolve(options.dir);
+  const root = createHubHandler({ ...options, dir });
+  const named = new Map<string, ReturnType<typeof createHubHandler>>();
+  const hubsDir = join(dir, "hubs");
+  const isDir = (path: string): boolean => { try { const s = lstatSync(path); return s.isDirectory() && !s.isSymbolicLink(); } catch { return false; } };
+  const notFound = (res: ServerResponse): void => {
+    const body = Buffer.from(JSON.stringify({ error: "not found" }));
+    res.writeHead(404, { "content-type": "application/json", "content-length": String(body.length), "cache-control": "no-store" });
+    res.end(body);
+  };
+  return {
+    keys: root.keys,
+    handle(req, res) {
+      const raw = req.url ?? "/";
+      const at = raw.indexOf("/v1/");
+      const prefix = at > 0 ? raw.slice(0, at).replace(/^\/+|\/+$/g, "") : "";
+      if (prefix === "") return root.handle(req, res);
+      const name = prefix.split("/").pop() ?? "";
+      if (SERVED_HUB_NAME.test(name) && isDir(join(hubsDir, name))) {
+        let handler = named.get(name);
+        if (!handler) { handler = createHubHandler({ ...options, dir: join(hubsDir, name), hubName: name }); named.set(name, handler); }
+        return handler.handle(req, res);
+      }
+      if (!isDir(hubsDir) && root.keys.list().length > 0) return root.handle(req, res); // a single-hub server already in use: a path prefix is ignored, as it always was
+      // An unknown hub name creates nothing. A device that signed gets the line the operator needs; anyone else a plain 404.
+      const signed = SERVED_HUB_NAME.test(name) ? parseSignedHeaders(req.headers, Date.now()) : null;
+      if (signed && typeof signed !== "string") {
+        const body = Buffer.from(JSON.stringify({ error: `no hub '${name}' on this server for device ${signed.fingerprint}; on the hub host run: opengate hub authorize ${signed.fingerprint} --hub ${name}` }));
+        res.writeHead(403, { "content-type": "application/json", "content-length": String(body.length), "cache-control": "no-store" });
+        res.end(body);
+        return;
+      }
+      notFound(res);
+    },
+    close() { root.close(); for (const h of named.values()) h.close(); named.clear(); },
+  };
+}
+
 export async function startHubServer(options: HubServerOptions): Promise<RunningHub> {
   const dir = resolve(options.dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const handler = createHubHandler({ ...options, dir });
+  const handler = createHubRouter({ ...options, dir });
   const server = createServer({ requestTimeout: 120_000 }, (req, res) => handler.handle(req, res));
   server.keepAliveTimeout = 30_000;
   const host = options.host ?? "127.0.0.1";
@@ -457,18 +517,27 @@ export function suggestedUrls(url: string, deps: { hostname?: () => string; inte
   return [...new Set(out)];
 }
 
-export const HUB_USAGE = "Usage: opengate hub serve [--dir <path>] [--host 127.0.0.1] [--port 4713] | authorize <fingerprint|public-key> [--name n] [--dir] | deauthorize <fingerprint> [--dir] | keys [--dir] | install [--dir] [--host] [--port] [--apply]";
+export const HUB_USAGE = "Usage: opengate hub serve [--dir <path>] [--host 127.0.0.1] [--port 4713] | authorize <fingerprint|public-key> [--hub <name>] [--name n] [--dir] | deauthorize <fingerprint> [--hub <name>] [--dir] | keys [--hub <name>] [--dir] | install [--dir] [--host] [--port] [--apply]   (--hub <name>: a named client hub under <dir>/hubs/<name>, served at <url>/<name>)";
+
+/** Names of the named hubs that exist under `<dir>/hubs`, sorted. */
+export function servedHubs(dir: string): string[] {
+  try { return readdirSync(join(resolve(dir), "hubs"), { withFileTypes: true }).filter((e) => e.isDirectory() && SERVED_HUB_NAME.test(e.name)).map((e) => e.name).sort(); } catch { return []; }
+}
 
 /** `opengate hub …`. Returns the exit code; `serve` resolves only when the server stops. */
 export async function runHubCommand(args: string[], io: Io = { log: console.log, err: console.error }, deps: { stop?: Promise<void> } = {}): Promise<number> {
   const sub = args[0];
   try {
     const dir = resolve(option(args, "dir") ?? join(opengateHome(), "hub"));
+    const hubName = option(args, "hub");
+    if (hubName !== undefined && !SERVED_HUB_NAME.test(hubName)) throw new Error(`invalid hub name '${hubName}' — lowercase letters, digits, dash, underscore (max 32)`);
     if (sub === "serve") {
       const host = option(args, "host") ?? "127.0.0.1";
       const hub = await startHubServer({ dir, host, port: parsePort(option(args, "port")), onError: (err) => io.err(`hub error: ${(err as Error).message ?? String(err)}`) });
       const count = hub.keys.list().length;
       io.log(`Hub listening on ${hub.url} · dir ${hub.dir} · ${count} authorized device(s)`);
+      const served = servedHubs(dir);
+      if (served.length) io.log(`Named hubs (own directory and authorized keys each): ${served.map((n) => `${hub.url}/${n}`).join(" · ")}`);
       const urls = suggestedUrls(hub.url);
       io.log(`Devices use it as: opengate devices pair --hub ${urls[0]}`);
       if (urls.length > 1) io.log(`  or by address: ${urls.slice(1).join(" · ")}`);
@@ -482,22 +551,23 @@ export async function runHubCommand(args: string[], io: Io = { log: console.log,
       await hub.close();
       return 0;
     }
-    const keys = new AuthorizedKeys(dir);
+    const keys = new AuthorizedKeys(hubName ? namedHubDir(dir, hubName) : dir);
+    const where = hubName ? `${dir} (hub '${hubName}')` : dir;
     if (sub === "authorize") {
       const input = args[1];
-      if (!input || input.startsWith("--")) throw new Error("hub authorize <fingerprint|public-key-line>");
+      if (!input || input.startsWith("--")) throw new Error("hub authorize <fingerprint|public-key-line> [--hub <name>]");
       const fingerprint = normalizeFingerprint(input);
       let publicKey: string | undefined;
       try { publicKey = parsePublicKey(input); } catch { publicKey = undefined; }
       const result = keys.add({ fingerprint, name: option(args, "name") ?? "", by: "hub-host", ...(publicKey ? { publicKey } : {}) });
-      io.log(result === "added" ? `Authorized ${fingerprint} on ${dir}. It is admitted from its next request; no restart needed.` : `${fingerprint} was already authorized on ${dir}.`);
+      io.log(result === "added" ? `Authorized ${fingerprint} on ${where}. It is admitted from its next request; no restart needed.` : `${fingerprint} was already authorized on ${where}.`);
       return 0;
     }
     if (sub === "deauthorize") {
       const input = args[1];
-      if (!input || input.startsWith("--")) throw new Error("hub deauthorize <fingerprint>");
+      if (!input || input.startsWith("--")) throw new Error("hub deauthorize <fingerprint> [--hub <name>]");
       const fingerprint = normalizeFingerprint(input);
-      io.log(keys.remove(fingerprint) ? `Removed ${fingerprint}; its requests are refused from now on. Records it already wrote stay.` : `${fingerprint} was not authorized on ${dir}.`);
+      io.log(keys.remove(fingerprint) ? `Removed ${fingerprint}; its requests are refused from now on. Records it already wrote stay.` : `${fingerprint} was not authorized on ${where}.`);
       return 0;
     }
     if (sub === "keys") {

@@ -133,10 +133,32 @@ export class TaskStore {
     return tasks.map((t, i) => ({ ...t, stale: isStale(provenances[i]!, writes) }));
   }
 
+  /** How many tasks are open, in one scope or (no scope) in every project: the numbers `todoCountLine` puts side by side. */
+  countOpen(scope?: string): number {
+    const row = scope === undefined
+      ? this.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE closed_at IS NULL").get()
+      : this.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE closed_at IS NULL AND scope = ?").get(scope);
+    return Number((row as { n: number }).n);
+  }
+
   /** Did this session leave anything written down? Used by the closeout. */
   hasTask(sessionId: string): boolean {
     return this.db.prepare("SELECT 1 FROM tasks WHERE session_id = ? LIMIT 1").get(sessionId) !== undefined;
   }
+}
+
+/**
+ * One line that says which count the list above it is: the session hint counts the tasks of the session's own directory, `todo`
+ * lists the same, `todo --all` every project's — three honest numbers that looked like a disagreement (#340). `scope` is the
+ * directory the list was cut to (absent = every project); `shown` is how many of them the list holds.
+ */
+export function todoCountLine(store: Pick<TaskStore, "countOpen">, scope: string | undefined, shown?: number): string {
+  const here = store.countOpen(scope);
+  const all = scope === undefined ? here : store.countOpen();
+  const cut = shown !== undefined && shown < here ? ` (${shown} shown)` : "";
+  if (scope === undefined) return `${all} open in all projects${cut}.`;
+  const rest = all - here;
+  return `${here} open for ${scope}${cut}${rest > 0 ? ` · ${rest} more in other projects — opengate todo --all` : ""}.`;
 }
 
 /** Human-readable open work with receipts and provenance staleness. */

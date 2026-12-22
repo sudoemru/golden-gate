@@ -11,13 +11,14 @@
  * a chat id and a network round trip, and the gate is worth shipping without it.
  */
 import type { ApproverScope } from "./policy.ts";
+import type { StandingOffer } from "./standing.ts";
 
 export type Approval = { approved: boolean; via: string; detail: string };
 
 export type Approver = {
   /** Can this approver reach a human right now? Checked before every ask. */
   available: () => boolean;
-  ask: (question: { toolName: string; summary: string; reason: string; risk?: string }) => Promise<Approval>;
+  ask: (question: { toolName: string; summary: string; reason: string; risk?: string; /** Durations the operator may answer with (standing.ts); absent = once or deny only. */ standing?: StandingOffer }) => Promise<Approval>;
 };
 
 /**

@@ -23,6 +23,7 @@ import { decideApproval } from "./approver-panel.ts";
 import { opengateHome } from "./ledger.ts";
 import { mirrorOne } from "./team-bridge.ts";
 import { loadConfig, readView, teamNonce } from "./team-hub.ts";
+import { DEFAULT_HUB, HUB_NAME_RE, hubHome } from "./team-hub-map.ts";
 import { ForgeStore, forgeTargets } from "./forge.ts";
 
 export const ACTIONS = ["todo.close", "fact.correct", "fact.supersede", "rule.promote", "rule.demote", "note.add", "decide", "approval.decide", "team.decide", "forge.accept", "forge.reject"] as const;
@@ -114,13 +115,17 @@ export function runAction(ledger: Ledger, body: unknown): ActionResult {
       const decision = b.decision === "approve" || b.decision === "deny" ? b.decision : null;
       if (!requestId || !decision) return bad("a team request id and approve or deny are needed");
       const home = opengateHome();
-      const cfg = loadConfig(home);
-      const view = readView(home) as { pending?: Array<{ requestId: string; canAnswer?: boolean; requester: string; toolName: string; summary: string; needed: number; have: number; ts?: string; ttlSec?: number; ageSec?: number }> } | null;
+      // `hub`: one of several named hubs (team-hub-map.ts); absent = the default hub, exactly as before.
+      const hubName = typeof b.hub === "string" && b.hub !== "" && b.hub !== DEFAULT_HUB ? b.hub : undefined;
+      if (hubName !== undefined && !HUB_NAME_RE.test(hubName)) return bad("that is not a hub name");
+      const hh = hubHome(home, hubName);
+      const cfg = loadConfig(hh);
+      const view = readView(hh) as { pending?: Array<{ requestId: string; canAnswer?: boolean; requester: string; toolName: string; summary: string; needed: number; have: number; ts?: string; ttlSec?: number; ageSec?: number }> } | null;
       const ask = cfg ? view?.pending?.find((p) => p.requestId === requestId && p.canAnswer === true) : undefined;
       if (!cfg || !ask || !ask.ts || !ask.ttlSec) return { status: 409, body: { ok: false, message: "That team ask is not waiting for you here — sync first, or it was answered or ran out." } };
-      mirrorOne(ledger, { cfg }, { requestId, requester: { name: ask.requester, fp: "" }, toolName: ask.toolName, summary: ask.summary, cwd: "", ruleId: "", ts: ask.ts, ttlSec: ask.ttlSec, hash: "", needed: ask.needed, have: ask.have, ageSec: ask.ageSec ?? 0, mine: false, answered: false });
+      mirrorOne(ledger, { cfg }, { requestId, requester: { name: ask.requester, fp: "" }, toolName: ask.toolName, summary: ask.summary, cwd: "", ruleId: "", ts: ask.ts, ttlSec: ask.ttlSec, hash: "", needed: ask.needed, have: ask.have, ageSec: ask.ageSec ?? 0, mine: false, answered: false }, hubName);
       const r = decideApproval(ledger, teamNonce(cfg.teamId, requestId), decision);
-      result = { status: r.ok ? 200 : 409, body: { ok: r.ok, message: r.ok ? `${decision === "approve" ? "Approved" : "Denied"} for the team: ${ask.toolName}. It goes to the hub on the next team sync.` : r.message } };
+      result = { status: r.ok ? 200 : 409, body: { ok: r.ok, message: r.ok ? `${decision === "approve" ? "Approved" : "Denied"} for the team${hubName ? ` (hub ${hubName})` : ""}: ${ask.toolName}. It goes to the hub on the next team sync.` : r.message } };
       break;
     }
     case "forge.accept": {

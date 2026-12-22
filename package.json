@@ -1,6 +1,6 @@
 {
   "name": "@sudoemru/open-gate",
-  "version": "0.9.0-beta.31",
+  "version": "0.9.0-beta.35",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/sudoemru/golden-gate.git"
@@ -38,11 +38,12 @@
   },
   "scripts": {
     "build": "tsc && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
-    "test": "node --test src/*.test.ts",
+    "test": "node --test src/*.test.ts src/models/*.test.ts",
     "test:redos": "node scripts/test-redos.mjs",
     "parity": "node scripts/parity-battery.mjs",
     "bench:gate": "node scripts/bench-gate.mjs",
-    "release:check": "node scripts/test-redos.mjs && node scripts/release-battery.mjs && node scripts/parity-battery.mjs && node scripts/battery-audit.mjs && node scripts/release-claims.mjs && node scripts/pack-check.mjs",
+    "gate-bench": "node scripts/gate-bench.mjs",
+    "release:check": "node scripts/test-redos.mjs && node scripts/release-battery.mjs && node scripts/parity-battery.mjs && node scripts/battery-audit.mjs && node scripts/release-claims.mjs && node scripts/pack-check.mjs && node scripts/gate-bench.mjs --n 3 --check docs/tests/gate-bench-baseline.json",
     "pack:check": "node scripts/pack-check.mjs",
     "prepublishOnly": "npm run build && npm test && npm run release:check",
     "docs:gen": "node scripts/docs-gen.mjs",

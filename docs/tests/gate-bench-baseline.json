@@ -1,0 +1,280 @@
+{
+  "schema": 1,
+  "stamp": {
+    "version": "0.9.0-beta.35",
+    "node": "v24.22.2",
+    "platform": "linux",
+    "arch": "x64",
+    "cpus": 4,
+    "load1": 2.11,
+    "n": 5,
+    "corpus": "3a57dd94bc859d3f4927b3ddd02717be5d5075d2e70d61a414ff163fc48d253c",
+    "entry": "dist/gate-cmd.js",
+    "at": "2026-12-22T21:07:22.725Z",
+    "judge_ms": 250
+  },
+  "graph": {
+    "modules": 84,
+    "bytes": 1384835
+  },
+  "rows": [
+    {
+      "id": "floor",
+      "n": 15,
+      "wall": {
+        "p50": 62.5,
+        "p95": 78.8
+      },
+      "cpu": {
+        "p50": 48.5,
+        "p95": 63.1
+      },
+      "bad": 0
+    },
+    {
+      "id": "builtin/cold",
+      "n": 40,
+      "wall": {
+        "p50": 264,
+        "p95": 385.1
+      },
+      "ms": {
+        "p50": 244,
+        "p95": 365.5
+      },
+      "phases": {
+        "boot": 56.8,
+        "load": 119.5,
+        "stdin": 7.1,
+        "ledger_open": 2.3,
+        "policy": 1.4,
+        "setup": 1.7,
+        "parse": 3.4,
+        "counters": 0.1,
+        "taint": 0.8,
+        "decide": 12.6,
+        "views": 1.2,
+        "inspect": 1.1,
+        "injection": 0.4,
+        "receipt": 8.8,
+        "write": 5.8,
+        "close": 4.7,
+        "checkpoint": 0
+      },
+      "cpu": {
+        "p50": 271.1,
+        "p95": 406.2
+      },
+      "judged": {
+        "n": 15,
+        "wall": {
+          "p50": 367.6,
+          "p95": 436.1
+        },
+        "ms": {
+          "p50": 347.8,
+          "p95": 415.6
+        }
+      },
+      "bad": 0
+    },
+    {
+      "id": "own-rule/cold",
+      "n": 40,
+      "wall": {
+        "p50": 386,
+        "p95": 489.4
+      },
+      "ms": {
+        "p50": 361,
+        "p95": 462.1
+      },
+      "phases": {
+        "boot": 53.7,
+        "load": 117.5,
+        "stdin": 7.1,
+        "ledger_open": 2.2,
+        "policy": 4.8,
+        "setup": 1.7,
+        "parse": 3.2,
+        "counters": 0.1,
+        "taint": 0.7,
+        "decide": 137.4,
+        "views": 1.7,
+        "inspect": 1.4,
+        "injection": 0.5,
+        "receipt": 10.2,
+        "write": 5.5,
+        "close": 4.5,
+        "checkpoint": 0
+      },
+      "cpu": {
+        "p50": 513.7,
+        "p95": 671.8
+      },
+      "judged": {
+        "n": 15,
+        "wall": {
+          "p50": 478,
+          "p95": 515
+        },
+        "ms": {
+          "p50": 455.2,
+          "p95": 491.3
+        }
+      },
+      "bad": 0
+    },
+    {
+      "id": "hermes/cold",
+      "n": 40,
+      "wall": {
+        "p50": 251.2,
+        "p95": 382.5
+      },
+      "ms": {
+        "p50": 233.8,
+        "p95": 361.9
+      },
+      "phases": {
+        "boot": 56.1,
+        "load": 119.6,
+        "stdin": 6.6,
+        "ledger_open": 2.3,
+        "policy": 1.4,
+        "setup": 1.4,
+        "parse": 3.1,
+        "counters": 0.1,
+        "taint": 0.7,
+        "decide": 11.6,
+        "views": 1.2,
+        "inspect": 1.1,
+        "injection": 0.4,
+        "receipt": 8.8,
+        "write": 5.6,
+        "close": 4.6,
+        "checkpoint": 0
+      },
+      "cpu": {
+        "p50": 261.7,
+        "p95": 405.7
+      },
+      "judged": {
+        "n": 15,
+        "wall": {
+          "p50": 355.9,
+          "p95": 462.7
+        },
+        "ms": {
+          "p50": 333.2,
+          "p95": 445.1
+        }
+      },
+      "bad": 0
+    },
+    {
+      "id": "no-judge/cold",
+      "n": 64,
+      "wall": {
+        "p50": 260.2,
+        "p95": 392.1
+      },
+      "ms": {
+        "p50": 242.6,
+        "p95": 367.4
+      },
+      "phases": {
+        "boot": 55.5,
+        "load": 120.8,
+        "stdin": 6.8,
+        "ledger_open": 2.2,
+        "policy": 4.5,
+        "setup": 1.6,
+        "parse": 3.2,
+        "counters": 0.1,
+        "taint": 0.8,
+        "decide": 11.6,
+        "views": 1.2,
+        "inspect": 1.1,
+        "injection": 0.4,
+        "receipt": 9.3,
+        "write": 5.5,
+        "close": 4.8,
+        "checkpoint": 0,
+        "approval": 0
+      },
+      "cpu": {
+        "p50": 268,
+        "p95": 409.8
+      },
+      "judged": {
+        "n": 24,
+        "wall": {
+          "p50": 355.3,
+          "p95": 401.6
+        },
+        "ms": {
+          "p50": 331,
+          "p95": 383.1
+        }
+      },
+      "bad": 0
+    },
+    {
+      "id": "shadow-judge/cold",
+      "n": 64,
+      "wall": {
+        "p50": 254.1,
+        "p95": 377.6
+      },
+      "ms": {
+        "p50": 236.6,
+        "p95": 350.5
+      },
+      "phases": {
+        "boot": 54.2,
+        "load": 115.1,
+        "stdin": 6.6,
+        "ledger_open": 2.2,
+        "policy": 4.7,
+        "setup": 2.5,
+        "parse": 3.2,
+        "counters": 0.1,
+        "taint": 0.8,
+        "decide": 13.5,
+        "views": 1.1,
+        "inspect": 1.1,
+        "injection": 0.4,
+        "receipt": 7.6,
+        "write": 5.9,
+        "close": 4.9,
+        "judge": 0,
+        "checkpoint": 0
+      },
+      "cpu": {
+        "p50": 265.6,
+        "p95": 388.4
+      },
+      "judged": {
+        "n": 24,
+        "wall": {
+          "p50": 351.9,
+          "p95": 398.6
+        },
+        "ms": {
+          "p50": 332.9,
+          "p95": 381.1
+        }
+      },
+      "bad": 0,
+      "shadow": {
+        "decisions": 80,
+        "inline": 0,
+        "deferred": 30,
+        "verdicts": 29,
+        "dropped": 0,
+        "unanswered": 0
+      }
+    }
+  ]
+}

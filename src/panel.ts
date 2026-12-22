@@ -36,6 +36,7 @@ import { RuleStore } from "./rules.ts";
 import { redact, redactValue } from "./redact.ts";
 import { teamStatus } from "./team.ts";
 import { readView } from "./team-hub.ts";
+import { hubHome, namedHubs } from "./team-hub-map.ts";
 import { ForgeStore, afterAcceptance, census, forgeTargets } from "./forge.ts";
 import { factHistory, fileHistory } from "./history.ts";
 import { gateReport } from "./gate-report.ts";
@@ -293,7 +294,13 @@ export function route(pathname: string, params: URLSearchParams, ledger: Ledger)
     case "/api/forge": return { status: 200, body: forgeView(ledger) };
     case "/api/gate": return gate(ledger);
     // K3: who I am, the roster (names/roles/fingerprints, never keys), last push/pull.
-    case "/api/team-hub": return { status: 200, body: redactValue(readView(opengateHome()) ?? { team: null }) };
+    case "/api/team-hub": {
+      const home = opengateHome();
+      const view = readView(home);
+      const hubs = namedHubs(home).map((name) => ({ name, view: readView(hubHome(home, name)) }));
+      // Several hubs: the named hubs ride beside the default view (absent when there are none: the default shape is unchanged).
+      return { status: 200, body: redactValue(hubs.length ? { ...(view ?? { team: null }), hubs } : view ?? { team: null }) };
+    }
     case "/api/team": return { status: 200, body: redactValue(teamStatus(ledger, opengateHome())) };
     case "/api/health": return health(ledger);
     case "/api/history": {

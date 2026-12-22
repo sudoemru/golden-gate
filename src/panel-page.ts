@@ -836,7 +836,7 @@ function drawApprovals() {
   var have = {}; $$(".ask", box).forEach(function (el) { have[el.dataset.nonce] = el; });
   ASK.pending.forEach(function (a) {
     if (have[a.nonce]) { delete have[a.nonce]; return; }
-    box.insertAdjacentHTML("beforeend", '<div class="ask" data-nonce="' + esc(a.nonce) + '" role="alertdialog" aria-label="The gate is asking"><div><h3>' + (a.harness === "team" ? "A teammate's agent is waiting for the team approval — your answer is signed with your key and sent to the hub" : a.deferred ? "A deferred approval — the agent was blocked and is not waiting; approving lets the identical call pass once" : "The gate is asking — an agent in a mode with no dialog wants to run this") + '</h3><div class="call">' + esc(a.toolName) + " · " + esc(a.summary) + '</div><div class="why">' + esc(a.reason) + (a.risk ? " · judge " + esc(a.risk) : "") + '</div><div class="meta"><span class="chip">' + esc(a.harness || "claude-code") + '</span></div></div><div class="clock" data-exp="' + a.expiresAt + '" data-total="' + Math.max(1000, a.expiresAt - Date.parse(a.ts)) + '"><span></span><i></i></div><div class="btns"><button class="btn ghost" data-ans="deny">Deny</button><button class="btn sigbtn" data-ans="approve">Approve</button></div></div>');
+    box.insertAdjacentHTML("beforeend", '<div class="ask" data-nonce="' + esc(a.nonce) + '" role="alertdialog" aria-label="The gate is asking"><div><h3>' + (a.harness === "team" ? "A teammate's agent is waiting for the team approval — your answer is signed with your key and sent to the hub" : a.deferred ? "A deferred approval — the agent was blocked and is not waiting; approving lets the identical call pass once" : "The gate is asking — an agent in a mode with no dialog wants to run this") + '</h3><div class="call">' + esc(a.toolName) + " · " + esc(a.summary) + '</div><div class="why">' + esc(a.reason) + (a.risk ? " · judge " + esc(a.risk) : "") + '</div><div class="meta"><span class="chip">' + esc(a.harness || "claude-code") + '</span>' + (a.hub ? '<span class="chip">hub ' + esc(a.hub) + '</span>' : '') + '</div></div><div class="clock" data-exp="' + a.expiresAt + '" data-total="' + Math.max(1000, a.expiresAt - Date.parse(a.ts)) + '"><span></span><i></i></div><div class="btns"><button class="btn ghost" data-ans="deny">Deny</button><button class="btn sigbtn" data-ans="approve">Approve</button></div></div>');
   });
   Object.keys(have).forEach(function (k) { have[k].remove(); });
   tickClocks();
@@ -964,8 +964,18 @@ function viewTeam() {
   hubBox.className = "sheet pad";
   hubBox.style.marginTop = "12px";
   v.appendChild(hubBox);
+  // Several hubs (one per client): every named hub the operator belongs to, its asks labelled with the hub name.
+  function namedHubs(d) {
+    (d && d.hubs ? d.hubs : []).forEach(function (h) {
+      var w = h.view;
+      if (!w || !w.team) { hubBox.insertAdjacentHTML('beforeend', '<h3 style="margin-top:14px">Team hub · ' + esc(h.name) + '</h3><div class="note">Not synced yet: <code>opengate team hub sync --hub-name ' + esc(h.name) + '</code></div>'); return; }
+      var rows = (w.pending || []).map(function (a) { return '<tr><td>' + esc(a.requester) + '</td><td>' + esc(a.toolName) + '</td><td>' + esc(a.summary) + '</td><td>' + n(a.have) + '/' + n(a.needed) + '</td><td>' + (a.canAnswer ? '<button class="btn ghost" data-team-ans="deny" data-hub="' + esc(h.name) + '" data-rid="' + esc(a.requestId) + '">Deny</button> <button class="btn sigbtn" data-team-ans="approve" data-hub="' + esc(h.name) + '" data-rid="' + esc(a.requestId) + '">Approve</button>' : '<span class="faint mono">' + (a.mine ? 'yours' : a.answered ? 'answered' : 'not an approver') + '</span>') + '</td></tr>'; }).join('');
+      hubBox.insertAdjacentHTML('beforeend', '<h3 style="margin-top:14px">Team hub · ' + esc(h.name) + '</h3>' + line('you', esc(w.me.name) + ' · ' + esc(w.me.role)) + line('policy', 'v' + n(w.policy.version))
+        + (rows ? '<table><tr><th>from</th><th>tool</th><th>what</th><th>have/need</th><th>answer</th></tr>' + rows + '</table>' : '<div class="note">No team approvals pending in this hub.</div>'));
+    });
+  }
   api("/team-hub").then(function (d) {
-    if (!d || !d.team) { hubBox.innerHTML = '<div class="note">Team hub: not joined. <code>opengate team hub create</code> or <code>join &lt;invite&gt;</code> (end-to-end encrypted, any folder/ssh/git/S3 hub).</div>'; return; }
+    if (!d || !d.team) { hubBox.innerHTML = '<div class="note">Team hub: not joined. <code>opengate team hub create</code> or <code>join &lt;invite&gt;</code> (end-to-end encrypted, any folder/ssh/git/S3 hub).</div>'; namedHubs(d); return; }
     var ap = d.approvals || {}, lat = ap.latency || {};
     hubBox.innerHTML = "<h3>Team hub</h3>" + line("you", esc(d.me.name) + " · " + esc(d.me.role)) + line("key epoch", n(d.team.epoch)) + line("policy", "v" + n(d.policy.version) + (d.policy.appliedBy.length ? " · applied by " + esc(d.policy.appliedBy.join(", ")) : ""))
       + line("approvals", n(ap.total) + " asked · " + n(ap.approved) + " approved · " + n(ap.denied) + " denied" + (lat.n ? " · p50 " + Math.round(lat.p50Ms / 1000) + "s" : "")) + line("team events (7d)", n(d.totals.events7d))
@@ -973,12 +983,12 @@ function viewTeam() {
       + (d.pending.length ? '<h3 style="margin-top:12px">Team approvals</h3><table><tr><th>from</th><th>tool</th><th>what</th><th>have/need</th><th>answer</th></tr>' + d.pending.map(function (a) { return "<tr><td>" + esc(a.requester) + "</td><td>" + esc(a.toolName) + "</td><td>" + esc(a.summary) + "</td><td>" + n(a.have) + "/" + n(a.needed) + '</td><td>' + (a.canAnswer ? '<button class="btn ghost" data-team-ans="deny" data-rid="' + esc(a.requestId) + '">Deny</button> <button class="btn sigbtn" data-team-ans="approve" data-rid="' + esc(a.requestId) + '">Approve</button>' : '<span class="faint mono">' + (a.mine ? "yours" : a.answered ? "answered" : "not an approver") + "</span>") + "</td></tr>"; }).join("") + "</table>" : '<div class="note">No team approvals pending.</div>')
       + (d.revoked.length ? '<div class="note">Revoked: ' + esc(d.revoked.map(function (r) { return r.name; }).join(", ")) + "</div>" : "")
       + (Object.keys(d.refused).length ? '<div class="note">Refused records: ' + esc(JSON.stringify(d.refused)) + "</div>" : "")
-      + '<div class="note">Everything here was decrypted on this device from records the hub holds only as ciphertext. Refresh with <code>opengate team hub sync</code>; answers leave this device on the next <code>team hub sync</code> / <code>watch</code>.</div>';
+      + '<div class="note">Everything here was decrypted on this device from records the hub holds only as ciphertext. Refresh with <code>opengate team hub sync</code>; answers leave this device on the next <code>team hub sync</code> / <code>watch</code>.</div>'; namedHubs(d);
   });
   hubBox.addEventListener("click", function (e) {
     var b = e.target.closest("[data-team-ans]"); if (!b) return;
     $$("button", hubBox).forEach(function (x) { x.disabled = true; });
-    act({ op: "team.decide", requestId: b.dataset.rid, decision: b.dataset.teamAns }).then(function (r) { toast(r.message, !r.ok); viewTeam(); pollApprovals(); });
+    act({ op: "team.decide", requestId: b.dataset.rid, ...(b.dataset.hub ? { hub: b.dataset.hub } : {}), decision: b.dataset.teamAns }).then(function (r) { toast(r.message, !r.ok); viewTeam(); pollApprovals(); });
   });
 }
 

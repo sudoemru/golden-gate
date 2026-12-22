@@ -5,7 +5,8 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Ledger } from "./ledger.ts";
-import { hookRunOf, latencyRows, renderLatency, scanTranscripts, type HookRun } from "./hook-latency.ts";
+import { GATE_P95_BUDGET_MS, gateInProcess, hookRunOf, latencyRows, latencyStamp, latencyVerdict, renderLatency, scanTranscripts, type HookRun } from "./hook-latency.ts";
+import { TAIL } from "./tail-stats.ts";
 import { rmTree } from "./fs.testkit.ts";
 
 const NODE = "/opt/node/bin/node --disable-warning=ExperimentalWarning /home/u/opengate/dist/cli.js";
@@ -78,13 +79,13 @@ test("the report says whose clock it is, marks partial coverage, and shows the g
     { event: "PreToolUse", sub: "gate", ms: 20_087, ts: "" },
     { event: "UserPromptSubmit", sub: "hook", ms: 440, ts: "" },
   ], new Map([["PreToolUse", 2], ["UserPromptSubmit", 40], ["PostToolUse", 9]]));
-  const text = renderLatency({ days: 7, rows, scan: { files: 3, bytes: 5 * 1024 * 1024, capped: false }, gate: [{ agent: "codex", n: 4, p50: 70, p95: 90 }] });
+  const text = renderLatency({ days: 7, rows, scan: { files: 3, bytes: 5 * 1024 * 1024, capped: false }, gate: gateInProcess([70, 70, 90, 80].map((ms) => ({ agent: "codex", ms }))) });
   assert.match(text, /last 7 days/);
   assert.match(text, /process start included/);
   assert.match(text, /20\.1 s/);
   assert.match(text, /only runs that printed/);
   assert.match(text, /not timed/);
-  assert.match(text, /codex\s+p50 70 ms · p95 90 ms · 4 decision/);
+  assert.match(text, /codex\s+cold p50 70 ms · p95 90 ms · 4 decision\(s\) · INSUFFICIENT \(n=4 < 256/);
   assert.match(text, /3 transcript\(s\), 5\.0 MiB/);
 });
 
@@ -105,11 +106,63 @@ test("`opengate latency --json` joins the transcripts with the ledger's own coun
     const env = { ...process.env, HOME: home, OPENGATE_HOME: og };
     const r = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "cli.ts"), "latency", "--dir", join(home, "projects"), "--json"], { env, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
-    const out = JSON.parse(r.stdout) as { rows: Array<{ event: string; sub: string; timed: number; runs: number | null; p50: number | null }>; gate: Array<{ agent: string; n: number; p50: number }> };
+    const out = JSON.parse(r.stdout) as { rows: Array<{ event: string; sub: string; timed: number; runs: number | null; p50: number | null; verdict: string }>; gate: Array<{ agent: string; start: string; n: number; p50: number; p95: number; verdict: string; interval: { lo: number | null; hi: number | null } }>; stamp: { version: string; window: { days: number; since: string; until: string }; n: { decisions: number; hookRuns: number; transcripts: number }; minSamples: number } };
     assert.deepEqual(out.rows.find((x) => x.sub === "gate"), { ...out.rows.find((x) => x.sub === "gate"), timed: 2, runs: 2, p50: 150 });
     assert.equal(out.rows.find((x) => x.event === "PostToolUse")?.timed, 0);
-    assert.deepEqual(out.gate, [{ agent: "claude-code", n: 2, p50: 60, p95: 80 }]);
+    assert.deepEqual(out.gate, [{ agent: "claude-code", start: "cold", n: 2, p50: 60, p95: 80, interval: out.gate[0]!.interval, budgetMs: 300, verdict: "INSUFFICIENT" }]);
+    assert.equal(out.gate[0]!.interval.hi, null, "two samples cannot bound the p95 from above");
+    // PR-1 acceptance: the stamp is there, and a handful of decisions is INSUFFICIENT, not a p95 to quote.
+    assert.match(out.stamp.version, /^\d+\.\d+\.\d+/);
+    assert.deepEqual({ days: out.stamp.window.days, n: out.stamp.n, min: out.stamp.minSamples }, { days: 7, n: { decisions: 2, hookRuns: 2, transcripts: 1 }, min: 256 });
+    assert.ok(Date.parse(out.stamp.window.until) - Date.parse(out.stamp.window.since) === 7 * 86_400_000);
+    assert.equal(out.rows.find((x) => x.sub === "gate")?.verdict, "INSUFFICIENT");
+    const text = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "cli.ts"), "latency", "--dir", join(home, "projects")], { env, encoding: "utf8" });
+    assert.match(text.stdout, /claude-code\s+cold p50 60 ms · p95 80 ms · 2 decision\(s\) · INSUFFICIENT \(n=2 < 256/);
   } finally {
     rmTree(home);
   }
+});
+
+test("PR-1: under 256 samples a row is INSUFFICIENT; with enough, the verdict needs the whole p95 interval on one side of the budget", () => {
+  assert.equal(TAIL.minSamples, 256);
+  assert.equal(latencyVerdict([639, 587, 655, 1046], GATE_P95_BUDGET_MS), "INSUFFICIENT");
+  assert.equal(latencyVerdict(Array.from({ length: 255 }, () => 50), GATE_P95_BUDGET_MS), "INSUFFICIENT", "255 is not 256");
+  assert.equal(latencyVerdict(Array.from({ length: 256 }, (_, i) => 50 + (i % 40)), GATE_P95_BUDGET_MS), "WITHIN_BUDGET");
+  assert.equal(latencyVerdict(Array.from({ length: 400 }, (_, i) => 900 + i), GATE_P95_BUDGET_MS), "OVER_BUDGET");
+  // 93% fast, 7% slow: the p95 itself is over, but its interval reaches under the budget — not called either way.
+  assert.equal(latencyVerdict(Array.from({ length: 300 }, (_, i) => (i % 100 < 93 ? 100 : 2000)), GATE_P95_BUDGET_MS), "UNCERTAIN");
+  assert.equal(latencyVerdict(Array.from({ length: 300 }, () => 100), null), "NO_BUDGET");
+
+  const rows = latencyRows([
+    ...Array.from({ length: 4 }, () => ({ event: "PreToolUse", sub: "gate", ms: 700, ts: "" })),
+    ...Array.from({ length: 300 }, () => ({ event: "UserPromptSubmit", sub: "hook", ms: 6000, ts: "" })),
+    ...Array.from({ length: 300 }, () => ({ event: "Stop", sub: "closeout", ms: 30, ts: "" })),
+  ], new Map([["PreToolUse", 4], ["UserPromptSubmit", 300], ["Stop", 300]]));
+  const by = (e: string) => rows.find((r) => r.event === e)!;
+  assert.deepEqual({ v: by("PreToolUse").verdict, b: by("PreToolUse").budgetMs }, { v: "INSUFFICIENT", b: 400 });
+  assert.deepEqual({ v: by("UserPromptSubmit").verdict, b: by("UserPromptSubmit").budgetMs }, { v: "OVER_BUDGET", b: 800 });
+  assert.deepEqual({ v: by("Stop").verdict, b: by("Stop").budgetMs }, { v: "NO_BUDGET", b: null });
+});
+
+test("PR-1: the gate's share is split per harness AND per start — a warm daemon's decisions are not a cold process's", () => {
+  const gate = gateInProcess([
+    ...Array.from({ length: 300 }, (_, i) => ({ agent: "hermes", ms: 900 + i })),
+    ...Array.from({ length: 260 }, () => ({ agent: "hermes", ms: 20, warm: true })),
+    ...[639, 587, 655, 1046].map((ms) => ({ agent: "claude-code", ms })),
+  ]);
+  assert.deepEqual(gate.map((g) => `${g.agent}/${g.start}/${g.n}/${g.verdict}`), ["hermes/cold/300/OVER_BUDGET", "hermes/warm/260/WITHIN_BUDGET", "claude-code/cold/4/INSUFFICIENT"]);
+  assert.ok(gate[0]!.interval.lo! > 300 && gate[0]!.interval.hi! >= gate[0]!.p95);
+  assert.equal(gate[2]!.interval.hi, null, "four samples cannot bound the p95 from above");
+  assert.equal(gate[0]!.budgetMs, 300);
+});
+
+test("PR-1: the stamp names the build, the window and the sample sizes; the text report prints it", () => {
+  const stamp = latencyStamp({ version: "0.9.0-beta.34", days: 7, sinceMs: Date.parse("2026-12-09T00:00:00Z"), nowMs: Date.parse("2026-12-16T00:00:00Z"), decisions: 7565, hookRuns: 150, transcripts: 131 });
+  assert.deepEqual(stamp, {
+    version: "0.9.0-beta.34", generatedAt: "2026-12-16T00:00:00.000Z",
+    window: { days: 7, since: "2026-12-09T00:00:00.000Z", until: "2026-12-16T00:00:00.000Z" },
+    n: { decisions: 7565, hookRuns: 150, transcripts: 131 }, minSamples: 256, quantile: 0.95, node: process.version,
+  });
+  const text = renderLatency({ days: 7, stamp, rows: [], scan: { files: 0, bytes: 0, capped: false }, gate: [] });
+  assert.match(text, /opengate 0\.9\.0-beta\.34 · 2026-12-09T00:00:00\.000Z → 2026-12-16T00:00:00\.000Z · 7565 gate decision\(s\), 150 timed hook run\(s\) · a verdict needs 256\+ samples/);
 });

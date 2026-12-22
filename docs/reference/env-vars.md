@@ -21,6 +21,7 @@ Secrets (`OPENGATE_KEY`, the sync, bundle and backup keys, tokens, passwords) ar
 | `OPENGATE_HARNESS` | The harness speaking, when it cannot be inferred (`claude-code`, `codex`, `hermes`, …). Inside `gate`/`hook` the `--harness` flag overrides it. |
 | `OPENGATE_DEVICE` | A label for this machine in an agent identity (`harness/name@device`). Lowercase letters, digits and dashes; anything else falls back to the hostname. |
 | `OPENGATE_WORKFLOW`, `OPENGATE_STEP` | Stamp a workflow id and step onto the gate and recorder receipts of whatever call runs in that environment. Set by `opengate todo --run`. |
+| `OPENGATE_STEP_LEASE_TTL_MS` | Test knob: the TTL (1000–3600000 ms) of the job lease a workflow step takes while its lane process runs. Default 15000. A lease's TTL is fixed by whoever claimed it. |
 | `OPENGATE_FLEET_RUN`, `OPENGATE_FLEET_STEP`, `OPENGATE_FLEET_LANE`, `OPENGATE_FLEET_ATTEMPT` | Set by `opengate fleet run` in each step's environment so the child's own events can be tied back to the run, step, lane and attempt number. |
 
 ## Gate and policy
@@ -31,6 +32,8 @@ Secrets (`OPENGATE_KEY`, the sync, bundle and backup keys, tokens, passwords) ar
 | `OPENGATE_SECRETS` | `lockdown` turns on [secret lockdown](../concepts/lockdown.md) without a policy file. |
 | `OPENGATE_DECIDE_DEADLINE_MS` | Shortens the 8-second deadline for evaluating other people's rule patterns. It can never lengthen it. Minimum 100. |
 | `OPENGATE_HINT` | `pointer` makes the prompt-time hint one line instead of up to three matching facts. |
+| `OPENGATE_HINT_BUDGET_MS` | Shortens the prompt-time hint's hard time budget (800 ms from the start of the hook). It can never lengthen it. Past the budget the hint is dropped and a `HintBudgetExceeded` receipt is left. |
+| `OPENGATE_GATE_TRACE` | A file path. Each gate decision appends one JSON line with its phase timings and CPU time (no call content). Used by `scripts/gate-bench.mjs`; not needed in normal use. |
 | `OPENGATE_INJECTION_TAINT` | `off` (or `0`, `false`, `no`) switches the prompt-injection taint off in both halves: the recorder writes no `UntrustedContentSeen` receipt and the gate no longer turns a risky call into an ask because of one. See the [security model](../security-model.md). |
 | `OPENGATE_INJECTION_CALLS` | How many gate decisions of a session, after a tool result with instruction-like text, a risky call asks for. Default 25; `0` switches the escalation off; values above 500 are ignored. A taint older than an hour is spent whatever the count. |
 | `OPENGATE_USD_PER_MTOK` | The price per million tokens `opengate waste` uses for its estimate. Default 3. Overridable so a stale number cannot flatter the tool. |
@@ -80,6 +83,8 @@ Secrets (`OPENGATE_KEY`, the sync, bundle and backup keys, tokens, passwords) ar
 | `OPENGATE_CONTEXT_RANKER` | `v2` selects the opt-in BM25F ranker for `context --task` (not the default; on the blind questions it was not better than v1). Unset or anything else keeps v1. |
 | `OPENGATE_OLLAMA_HOST` | Where Ollama listens, for embeddings, the judge and the planner. |
 | `OPENGATE_JUDGE_URL` | A test seam for the hosted judge. Leave unset. |
+| `OPENGATE_JUDGE_DRAIN_LINGER_MS` | How long the shadow judge's drainer waits for more queued verdicts after its last one before it exits (default 15000, at most 60000; `0` = one pass). |
+| `OPENGATE_JUDGE_SHADOW_NO_SPAWN` | `1` stops the gate from starting the shadow judge's drainer; queued verdicts then wait for `opengate maintain` or `opengate judge drain --once`. For tests and hosts that must not fork from the hook. |
 | `OPENGATE_DISTILLING` | An internal marker set on `distill`'s own child runs so the recorder does not distil its own output. Do not set it. |
 
 ## Updates
@@ -90,6 +95,7 @@ Secrets (`OPENGATE_KEY`, the sync, bundle and backup keys, tokens, passwords) ar
 | `OPENGATE_GATED` | `0` makes a `gate`/`hook` process ignore a running warm daemon (`opengate gated`) and decide in-process. |
 | `OPENGATE_LEASE_NO_WATCH` | `1` stops `opengate lease grant` from starting the detached timer that sends the Telegram "lease expired" message (tests set it; the lease itself still ends on the clock). |
 | `OPENGATE_GATED_TIMEOUT_MS` | How long one attempt to use the warm daemon may take before the ordinary path decides (default 150). |
+| `OPENGATE_MODEL_KEY_STORE` | `file` makes `opengate model key` use the sealed file (AES-256-GCM, 0600) even when an OS keychain is detected — for a headless box where `secret-tool` is installed but no session bus runs. |
 | `OPENGATE_NO_UPDATE_CHECK` | `1` turns off the once-a-day version check and update notices. |
 | `OPENGATE_UPDATE_SOURCE` | `npm` or `github`: where `opengate update` looks. |
 | `OPENGATE_UPDATE_REGISTRY`, `OPENGATE_UPDATE_GITHUB_API` | Alternative endpoints, mainly for tests and mirrors. |
@@ -100,3 +106,16 @@ Secrets (`OPENGATE_KEY`, the sync, bundle and backup keys, tokens, passwords) ar
 |---|---|
 | `OPENGATE_FORGE_SKILLS_DIR` | Where `opengate forge accept` writes accepted skills. |
 | `OPENGATE_FORGE_AGENTS_FILE` | The agents file it appends its pointer to. |
+
+## Pace
+
+These are **written** by `opengate pace` into `<data dir>/pace/env.sh` when `pace.enabled` is on ([Pace](../pace.md)); opengate does not read them. A shell has them only if it sources that file.
+
+| Variable | Meaning |
+|---|---|
+| `CLAUDE_CODE_EFFORT_LEVEL` | Claude Code's own variable: the effort level pace recommends for new sessions. |
+| `OPENGATE_PACE_CLAUDE_MODE`, `OPENGATE_PACE_CODEX_MODE` | `conserve`, `balanced` or `push`. |
+| `OPENGATE_PACE_CODEX_EFFORT` | The recommended Codex reasoning effort, for your own launch lines (`-c model_reasoning_effort="$OPENGATE_PACE_CODEX_EFFORT"`). |
+| `OPENGATE_PACE_CLAUDE_MODEL`, `OPENGATE_PACE_CODEX_MODEL` | The model tier pace suggests for the mode, when one is configured. Advice only. |
+
+`CODEX_HOME` (Codex's own variable) tells pace where Codex's session logs are; default `~/.codex`. Read-only.

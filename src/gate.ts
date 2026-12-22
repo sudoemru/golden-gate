@@ -23,17 +23,22 @@ import { decide, decideLayered, builtinIndex, fileReader, matchingRateRules, nor
 import { matchApproverScope, noApprover, scopedApprover, type Approver, type ScopedApproverBuilders } from "./approver.ts";
 import { approvalSummary } from "./approval-text.ts";
 import { haltDenial, type ActiveHalt } from "./halt.ts";
+import { judgeScope, type ScopeRead, type ScopeReceipt } from "./engagement.ts";
 import { GuardFailure, GuardTimeout, type DecideGuard, type GuardResult } from "./decide-guard.ts";
 import { workflowLink } from "./hook.ts";
 import { agentIdentity, agentName, claimedAgent } from "./agents.ts";
 import type { Counters, EventInput, ToolRateReservation, ToolRateRule } from "./ledger.ts";
 import { projectRoot } from "./fact-ops.ts";
+import type { ShadowEntry } from "./judge-shadow-queue.ts";
 import { GATE_QUESTIONS, GATE_QUESTIONS_VERSION, JUDGE_TIMEOUT_MAX_MS, JUDGE_TIMEOUT_MS, judgeState, verdictOf, type Judge, type JudgeResult } from "./judge.ts";
 import type { Checkpoint } from "./checkpoint.ts";
 import type { ApprovalCall } from "./session-approval.ts";
-import { raceTeamAndLocal, ruleKeysOf, type TeamGate } from "./team-gate.ts";
+import type { StandingOffer, StandingUse } from "./standing.ts";
+import type { TeamGate } from "./team-gate.ts";
+import { raceTeamAndLocal, ruleKeysOf } from "./team-race.ts";
 import { shellWriteTaint, writeTaint } from "./script-taint.ts";
 import { BUILTIN_ALLOW_HOSTS } from "./egress-rules.ts";
+import type { PhaseClock, PhaseMap } from "./phase-clock.ts";
 import { riskyFollowUp, taintCalls, taintEnabled, TAINT_MAX_AGE_MS } from "./injection-taint.ts";
 
 /** Thrown (only when `GateDeps.refuseAsk` is set) where an `ask` would start; the caller must run the cold path instead. */
@@ -51,6 +56,11 @@ export type GateDeps = {
    */
   halt?: ActiveHalt | null;
   /**
+   * The engagement scope (`scope.json`, engagement.ts): offensive tools ask without one, and ask (or deny) when aimed
+   * outside it. Absent = not read (tests, proxies): nothing changes. Only ever tightens.
+   */
+  scope?: ScopeRead;
+  /**
    * The wire format of the harness that called us. Claude Code's by default.
    * Cursor speaks `{permission}` and sends `{command, cwd}` for shell calls.
    * Named on the command line by the hook that init wired — never sniffed
@@ -59,7 +69,7 @@ export type GateDeps = {
    */
   io?: {
     parse: (raw: string) => PreToolUseInput | null;
-    render: (decision: "allow" | "deny" | "ask", reason: string, route?: { field: string; to: string }, systemMessage?: string, updatedInput?: unknown) => GateOutput;
+    render: (decision: "allow" | "deny" | "ask", reason: string, route?: { field: string; to: string }, systemMessage?: string, updatedInput?: unknown, advice?: string) => GateOutput;
   };
   /**
    * Same name as `--harness` on the command line (undefined means Claude
@@ -128,7 +138,7 @@ export type GateDeps = {
    * allows by itself — a call passes only once the operator's own approval exists, spent once (shared receipt with `sealed run`).
    */
   parked?: {
-    request(call: ApprovalCall, q: { summary: string; reason: string }, opts?: { link?: boolean }): { nonce: string; created?: boolean; cmdHash?: string; expiresAt?: number; summary?: string; reason?: string; linkToken?: string };
+    request(call: ApprovalCall, q: { summary: string; reason: string; standing?: StandingOffer }, opts?: { link?: boolean }): { nonce: string; created?: boolean; cmdHash?: string; expiresAt?: number; summary?: string; reason?: string; linkToken?: string };
     consumeNonce(call: ApprovalCall): string | null;
     takeSeal(nonce: string, call: ApprovalCall): { kind: "none" } | { kind: "input"; input: unknown } | { kind: "tampered" };
     closeOpen(call: ApprovalCall): string[];
@@ -141,22 +151,43 @@ export type GateDeps = {
    * `opengate approve <id>` command, and the identical call passes once after the operator approves.
    */
   deferredApprovals?: {
-    request(call: ApprovalCall, q: { summary: string; reason: string }, opts?: { link?: boolean; teamOnly?: boolean }): { nonce: string; created?: boolean; cmdHash?: string; expiresAt?: number; summary?: string; reason?: string; linkToken?: string };
+    request(call: ApprovalCall, q: { summary: string; reason: string; standing?: StandingOffer }, opts?: { link?: boolean; teamOnly?: boolean }): { nonce: string; created?: boolean; cmdHash?: string; expiresAt?: number; summary?: string; reason?: string; linkToken?: string };
     consume(call: ApprovalCall, opts?: { teamOnly?: boolean }): boolean;
     /** Window the identical retry must land in (ms); only for the wording of the block message. */
     useMs?: number;
     /** In-hook wait for a phone answer, then spend it. Absent or ms=0: never waits. */
     wait?(call: ApprovalCall, ms: number, pollMs?: number, opts?: { teamOnly?: boolean }): Promise<boolean>;
+    /** "Onayla ve çalıştır": this exact call was just run from the operator's phone (told once per run). Absent: never. */
+    phoneRun?(call: ApprovalCall): { nonce: string; at: number; exit: number | null; finished: boolean; timedOut: boolean } | null;
   };
+  /**
+   * Standing approvals (standing.ts): `use` spends a live grant for exactly this call (agent + tool + bound input + cwd, any
+   * session) BEFORE any approver is asked; `offer` is what a question carries so a phone/CLI answer can become a grant.
+   * Never consulted for an ask the injection taint or the judge raised, a team-routed ask, or a scope with `via:"none"`.
+   */
+  standing?: {
+    offer(call: ApprovalCall, rule: Rule | null): StandingOffer | undefined;
+    use(call: ApprovalCall, now: number, rule?: Rule | null): StandingUse | null;
+    /** An operator halt is in force: "Her şeye onay" (trust-all) ends on the spot and stays ended after `resume`. */
+    incident?(now: number): void;
+  };
+  /**
+   * Loop guard (loop-guard.ts), SHADOW: `key` puts a digest of the call on the decision's receipt, `observe` runs after the
+   * receipt is written and may leave a `LoopSuspected` receipt. It never changes a decision; a failure is swallowed.
+   */
+  loopGuard?: { key(toolName: string, toolInput: unknown): string; observe(o: { sessionId: string; agent: string; toolName: string; key: string; eventId: number }): void } | null;
   /**
    * A freshly recorded deferred request: tell the operator's phone (Telegram message, one-time link). Best effort;
    * its outcome never changes the decision. `wantLink` is asked BEFORE the request is recorded, so the link's
-   * hash can be written into it.
+   * hash can be written into it. `prepare` (optional) is awaited once a call is known to be an ask and before
+   * `wantLink` is read: the notifier's modules and secrets are then loaded only for the calls that ask (PR-5:
+   * loading them up front cost every Hermes decision ~225 ms). A `prepare` that throws denies the call (fail-closed).
    */
   deferredNotify?: {
+    prepare?(): Promise<void>;
     wantLink: boolean;
     waitMs?: number;
-    send(n: { nonce: string; toolName: string; summary: string; reason: string; cmdHash: string; expiresAt: number; linkToken?: string }): Promise<{ sent: boolean; detail: string }>;
+    send(n: { nonce: string; toolName: string; summary: string; reason: string; cmdHash: string; expiresAt: number; linkToken?: string; standing?: StandingOffer }): Promise<{ sent: boolean; detail: string }>;
   };
   /** The operator explicitly routed questions to the phone with `away on`. */
   away?: boolean;
@@ -194,6 +225,14 @@ export type GateDeps = {
   readFile?: FileReader;
   /** Optional runtime for the HOME policy's judge config. Project policy can never select it. */
   judge?: Judge;
+  /** The same judge, built only if this decision asks it in line (the CLI gate in shadow mode: almost never). `judge` wins. */
+  loadJudge?: () => Promise<Judge | undefined>;
+  /**
+   * Where a SHADOW judge's work goes instead of being done in line (judge-shadow-queue.ts `enqueueShadow`). With it, a
+   * shadow-mode judge is never asked during the decision: the redacted state is handed here after the GateDecision
+   * receipt is written, with that receipt's id. Enforce mode never uses it. Must not throw (it is caught anyway).
+   */
+  shadowQueue?: (entry: ShadowEntry) => void;
   /**
    * Runs every rule pattern on the call (decision, rate matches, approval text) in a worker
    * under a hard deadline (decide-guard.ts) — or, when only our own patterns and a small input
@@ -213,6 +252,15 @@ export type GateDeps = {
    * `ms` (the host adds process creation; hook-latency.ts). Absent in tests.
    */
   elapsedMs?: () => number;
+  /** The warm daemon served this decision (gated.ts): `warm: true` on the receipt, so `latency` reports it apart from cold starts. */
+  warm?: boolean;
+  /**
+   * Where the time went (phase-clock.ts): the caller laps what happened before runGate, runGate laps its own
+   * stages, and the receipt carries `ms` + `phases` (which sum to it). Takes precedence over `elapsedMs`.
+   */
+  clock?: PhaseClock;
+  /** The previous decision's ledger write/close times (after its receipt, so reported one call late). */
+  tail?: PhaseMap | null;
   /**
    * The environment this call ran in (P3: `OPENGATE_WORKFLOW`/`OPENGATE_STEP`
    * linkage — see `hook.ts`'s `workflowLink`). Defaults to `process.env`;
@@ -373,6 +421,13 @@ async function withDeadline<T>(p: Promise<T>, ms: number, onTimeout: T): Promise
   }
 }
 
+/** The receipt's timing fields: `ms` and the phases that sum to it, plus the previous call's post-receipt tail. */
+function timing(deps: GateDeps): { ms?: number; warm?: true; phases?: PhaseMap; tail?: PhaseMap } {
+  const warm = deps.warm ? { warm: true as const } : {};
+  if (deps.clock) return { ...deps.clock.stamp("receipt"), ...warm, ...(deps.tail ? { tail: deps.tail } : {}) };
+  return deps.elapsedMs ? { ms: Math.round(deps.elapsedMs()), ...warm } : {};
+}
+
 /**
  * The gate. A decision that cannot be reached inside `guard`'s deadline — or at all, because its
  * worker would not start, crashed, or could not be handed the call — is a DENY (rule 1: fail
@@ -395,7 +450,7 @@ export async function runGate(raw: string, deps: GateDeps): Promise<GateOutput> 
             ...(err instanceof GuardTimeout ? { timeout: { stage: err.message, ms: err.ms } } : { guard: { failed: "unavailable", stage: redact(err.message) } }),
             rule: null,
             permission_mode: input.permissionMode, tool_use_id: input.toolUseId, summary: summarize(input.toolName, input.toolInput),
-            ...(deps.elapsedMs ? { ms: Math.round(deps.elapsedMs()) } : {}),
+            ...timing(deps),
           },
         });
       } catch { /* the recorder stays fail-open; the deny stands */ }
@@ -418,6 +473,8 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
   // The kill switch decides before any rule, mode or approver can (halt.ts). It only tightens: a read that
   // passes it still goes through the normal decision below.
   if (deps.halt) {
+    // Incident mode ends "Her şeye onay" for good (standing.ts): best effort, and it can only tighten.
+    try { deps.standing?.incident?.(Date.now()); } catch { /* an unreadable grant list changes nothing here: the halt decides */ }
     const halted = haltDenial(deps.halt, input.toolName, input.toolInput, input.cwd, deps.policy.haltAllow);
     if (halted) {
       try {
@@ -426,7 +483,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
           payload: {
             decision: "deny", policy_action: "deny", reason: redact(halted), halted: true, rule: null,
             permission_mode: input.permissionMode, tool_use_id: input.toolUseId, summary: summarize(input.toolName, input.toolInput),
-            ...(deps.elapsedMs ? { ms: Math.round(deps.elapsedMs()) } : {}),
+            ...timing(deps),
           },
         });
       } catch { /* the recorder stays fail-open; the deny stands */ }
@@ -445,6 +502,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
   // rule simply cannot match (see policy.ts's whenMatches), never that the
   // gate crashes or the decision changes shape.
   // Only read when some rule can use them (readsCounters, policy.ts).
+  deps.clock?.lap("parse");
   let counters: Counters | undefined;
   // S-399: count and reserve in one transaction, so a parallel batch cannot all see the same count.
   let reservation: number | undefined;
@@ -463,6 +521,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
   // P4 (cedar.ts): a rule may be scoped to `principal == Agent::"<name>"`.
   // The acting agent's identity is the same OPENGATE_AGENT env var the
   // ledger already attributes recorded events to (agents.ts's agentName()).
+  deps.clock?.lap("counters");
   const agent = agentName(deps.env ?? process.env);
   // The policy sees the full identity (agent-id.ts); the ledger keeps the name.
   const agentId = agentIdentity(deps.env ?? process.env).id;
@@ -481,6 +540,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
   const readFile = deps.readFile ?? fileReader(input.cwd ?? null, undefined, tainted.length ? new Set(tainted) : undefined);
   // One clock reading per decision, shared with the rate guards below: a timed
   // allow (Rule.expires) is judged against this instant and no other.
+  deps.clock?.lap("taint");
   const decidedAt = deps.now?.() ?? new Date();
   const guard = deps.readFile ? undefined : deps.guard;
   let pre: RatePre | undefined;
@@ -511,6 +571,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
   // name. Judge the real path too and keep it only when it asks or denies more: it can only tighten.
   // Audit of beta.7: so is every OTHER NAME for the same act (tool-alias.ts: a shell under another tool name or
   // a bare string/argv, a write under `path`/`TargetFile`/`apply_patch`), and the real path of each of those.
+  deps.clock?.lap("decide");
   const judgeView = async (toolName: string, toolInput: unknown): Promise<Decision> => guard
     ? (await guard.run({ op: "judge", policy: deps.policy, projectPolicy: deps.projectPolicy ?? null, toolName, toolInput, counters, agent: agentId, cwd: input.cwd ?? null, nowMs: decidedAt.getTime(), tainted })).decision
     : decideLayered(deps.policy, deps.projectPolicy ?? null, toolName, toolInput, counters, agentId, readFile, decidedAt.getTime());
@@ -557,6 +618,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
   }
   // beta.14 (script taint): remember the scripts this call writes — through the Write/Edit tools, or a shell redirection the
   // resolver read — so a LATER call that runs one is judged by its text. Recorded whatever the verdict; fail-open, like the recorder.
+  deps.clock?.lap("views");
   if (!oversize && deps.ledger?.taintScript) {
     try {
       const w = writeTaint(input.toolName, input.toolInput, input.cwd ?? null);
@@ -574,6 +636,16 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
   const budgetTriggered = !!(decision.rule?.when && Object.keys(decision.rule.when).length);
   const rate: RateEvaluation = oversize ? { decision, checks: [] } : evaluateRateGuards(input, { ...deps, readFile }, decision, decidedAt, pre);
   decision = rate.decision;
+  // Engagement scope (engagement.ts): an offensive tool without a scope, or aimed outside it, asks. Only tightens.
+  let scopeReceipts: ScopeReceipt[] = [];
+  if (deps.scope && !oversize) {
+    const cmd = (input.toolInput as { command?: unknown } | null)?.command;
+    if (typeof cmd === "string") {
+      const sj = judgeScope(cmd, deps.scope, decidedAt.getTime());
+      scopeReceipts = sj.receipts;
+      if (sj.verdict && RANK[sj.verdict.action] > RANK[decision.action]) decision = { action: sj.verdict.action, rule: null, reason: `scope: ${sj.verdict.reason}` };
+    }
+  }
   // S-016: candidate rules, judged like the real ones (a user regex goes through the deadline-bound
   // worker) but never deciding: a match only leaves `would_have` on the receipt below.
   let wouldHave: { action: string; reason: string } | undefined;
@@ -623,29 +695,57 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
   // UserPromptSubmit receipt in session-approval.ts is the authority.
   let systemMessage: string | undefined;
   let updatedInput: unknown;
+  // Set when a standing grant (standing.ts) let this call through instead of an approver.
+  let standingUsed: StandingUse | null = null;
 
   // The judge sits after deterministic policy and can only tighten allow →
   // ask. Its configuration comes exclusively from the home policy. Failure,
   // unavailability and sensitive input all leave the deterministic decision
   // untouched; the receipt says why without retaining the state text.
+  deps.clock?.lap("inspect");
   const jc = deps.policy.judge;
   let judgeReceipt: Record<string, unknown> | undefined;
   let risk: string | undefined;
-  if (jc && deps.judge && !oversize && (decision.action === "allow" || decision.action === "ask")
-      && (jc.tools ?? ["Bash"]).includes(input.toolName)) {
-    let available = false;
-    try { available = deps.judge.available(); } catch { /* unavailable is a result, not a gate failure */ }
-    if (!available) {
-      judgeReceipt = { name: deps.judge.name, mode: jc.mode, failed: "unavailable", ms: 0 };
+  // Shadow mode with a queue (the CLI gate, cold and warm), on a call the policy ALLOWS: the verdict cannot change this
+  // decision and nobody will read it now, so the judge is not asked here at all. What it would be sent is prepared now —
+  // redaction decides whether anything may be sent — and queued AFTER the receipt below is written; a drainer asks later
+  // and files a JudgeShadow receipt that names this decision (judge-shadow-queue.ts).
+  // Asked in line, as before: enforce mode; shadow without a queue (library callers); and a shadow-mode call the policy
+  // already ASKS about — a human is about to read the question, and the judge's risk line is part of it (the wait is
+  // the human's, not the judge's). The warm daemon hands an ask to the cold path, so it does not ask the judge for one.
+  const shadowDeferred = jc?.mode === "shadow" && deps.shadowQueue !== undefined && decision.action === "allow";
+  const shadowLeftToColdPath = jc?.mode === "shadow" && deps.shadowQueue !== undefined && decision.action === "ask" && deps.refuseAsk === true;
+  let shadowPending: { state: string; hash: string } | undefined;
+  // Regex work on the whole call: guarded. A guard failure leaves the deterministic decision untouched, as any judge failure does.
+  const judgeInput = async (): Promise<ReturnType<typeof judgeState>> => {
+    try {
+      return guard ? (await guard.run({ op: "judgeState", toolName: input.toolName, toolInput: input.toolInput })).state : judgeState(input.toolName, input.toolInput);
+    } catch (err) {
+      if (!(err instanceof GuardFailure)) throw err;
+      return { skip: err instanceof GuardTimeout ? "timeout" : "unavailable" } as unknown as ReturnType<typeof judgeState>;
+    }
+  };
+  if (jc && shadowDeferred && !oversize && (jc.tools ?? ["Bash"]).includes(input.toolName)) {
+    const st = await judgeInput();
+    if ("skip" in st) {
+      judgeReceipt = { skipped: st.skip };
     } else {
-      // Regex work on the whole call: guarded. A guard failure leaves the deterministic decision untouched, as any judge failure does.
-      let st: ReturnType<typeof judgeState>;
-      try {
-        st = guard ? (await guard.run({ op: "judgeState", toolName: input.toolName, toolInput: input.toolInput })).state : judgeState(input.toolName, input.toolInput);
-      } catch (err) {
-        if (!(err instanceof GuardFailure)) throw err;
-        st = { skip: err instanceof GuardTimeout ? "timeout" : "unavailable" } as unknown as ReturnType<typeof judgeState>;
-      }
+      shadowPending = { state: st.state, hash: st.hash };
+      judgeReceipt = { mode: "shadow", deferred: true, input: st.hash };
+    }
+  } else if (jc && (deps.judge || deps.loadJudge) && !shadowLeftToColdPath && !oversize && (decision.action === "allow" || decision.action === "ask")
+      && (jc.tools ?? ["Bash"]).includes(input.toolName)) {
+    // A judge that is only needed here (shadow mode, a call the policy asks about) is built here: a loader that fails
+    // is an unavailable judge, which leaves the decision as it was.
+    let lineJudge: Judge | undefined = deps.judge;
+    if (!lineJudge) { try { lineJudge = await deps.loadJudge!(); } catch { /* reported as unavailable below */ } }
+    const judge: Judge = lineJudge ?? { name: jc.provider, local: false, available: () => false, ask: async () => ({ ok: false, why: "unavailable", ms: 0 }) };
+    let available = false;
+    try { available = judge.available(); } catch { /* unavailable is a result, not a gate failure */ }
+    if (!available) {
+      judgeReceipt = { name: judge.name, mode: jc.mode, failed: "unavailable", ms: 0 };
+    } else {
+      const st = await judgeInput();
       if ("skip" in st) {
         judgeReceipt = { skipped: st.skip };
       } else {
@@ -658,7 +758,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
         let result: JudgeResult;
         try {
           result = await withDeadline(
-            deps.judge.ask(st.state, GATE_QUESTIONS, budget),
+            judge.ask(st.state, GATE_QUESTIONS, budget),
             budget + JUDGE_GRACE_MS,
             { ok: false, why: "timeout", ms: budget + JUDGE_GRACE_MS } as const,
           );
@@ -666,12 +766,12 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
           result = { ok: false as const, why: "error" as const, ms: 0 };
         }
         if (!result.ok) {
-          judgeReceipt = { name: deps.judge.name, mode: jc.mode, failed: result.why, ms: result.ms };
+          judgeReceipt = { name: judge.name, mode: jc.mode, failed: result.why, ms: result.ms };
         } else {
           const verdict = verdictOf(result.answers, jc.escalateAt ?? 0.9);
           const escalated = jc.mode === "enforce" && decision.action === "allow" && verdict.escalate;
           judgeReceipt = {
-            name: deps.judge.name, mode: jc.mode, q: GATE_QUESTIONS_VERSION,
+            name: judge.name, mode: jc.mode, q: GATE_QUESTIONS_VERSION,
             risk: verdict.risk, flags: verdict.flags, escalated, ms: result.ms, input: st.hash,
           };
           risk = `~${verdict.risk.toFixed(2)}${verdict.flags.length ? ` ${verdict.flags.join(", ")}` : ""}`;
@@ -688,6 +788,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
 
   // beta.20 (prompt-injection taint): this session read instruction-like text from an outside source a few calls ago, and
   // this call would otherwise pass AND is in a risky class → a human looks once. Only tightens; benign calls never reach it.
+  deps.clock?.lap("judge");
   let injection: { receipt: number; source: string; kinds: string[]; category: string; callsSince: number } | undefined;
   if (decision.action === "allow" && !oversize && deps.ledger?.untrustedSeen && taintEnabled(deps.env ?? process.env)) {
     try {
@@ -704,11 +805,14 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
     } catch { /* no taint information: the call is judged as the policy decided */ }
   }
 
+  deps.clock?.lap("injection");
   if (decision.action === "ask") {
     // The warm daemon (gated.ts) never puts a question to anyone: reaching here, it hands the whole call to the cold path
     // BEFORE any approver, session code or deferred request is touched. Nothing has been written yet (the daemon only
-    // serves policies without counters, rates or a judge, which are the only writers ahead of this point).
+    // serves policies without counters, rates or an enforcing judge, which are the only writers ahead of this point;
+    // a shadow judge is queued after the receipt, which this call never reaches).
     if (deps.refuseAsk) throw new AskRefused();
+    await deps.deferredNotify?.prepare?.();
     // The mode is the ONLY signal. There is deliberately no override: an
     // escape hatch here would be a way to bypass the allowlist, which is the
     // safety rule itself.
@@ -725,6 +829,21 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
     // dialog while the policy allows local answers keeps that dialog (a hook cannot race it).
     let teamDone = false;
     const teamHit = deps.team ? deps.team.route(ruleKeysOf(decision.rule, decision.rule ? normalizedRuleId(decision.rule) : null), input.toolName) : null;
+    // Standing approvals: a live grant for this exact call lets it through before anyone is asked. Not for an ask that fresh
+    // evidence raised (injection taint, a judge escalation), a team-routed ask (the team's quorum is the answer), a policy
+    // that sends this scope nowhere, or an oversized call (its text was never analysed).
+    const standingCall: ApprovalCall = { agent, sessionId: input.sessionId, cwd: input.cwd, toolName: input.toolName, toolInput: input.toolInput };
+    const standingEligible = deps.standing !== undefined && !oversize && teamHit === null && injection === undefined && scopeMatch?.via !== "none"
+      && !decision.reason.startsWith("judge flagged") && !decision.reason.startsWith("team policy:");
+    if (standingEligible) { try { standingUsed = deps.standing!.use(standingCall, decidedAt.getTime(), decision.rule); } catch { standingUsed = null; /* an unreadable grant list is no grant: the ask goes on */ } }
+    let standingOffer: StandingOffer | undefined;
+    if (standingEligible && !standingUsed) { try { standingOffer = deps.standing!.offer(standingCall, decision.rule); } catch { standingOffer = undefined; } }
+    if (standingUsed) {
+      teamDone = true; // decided: nothing below may ask anyone
+      final = "allow";
+      how = `${decision.reason} — allowed by ${standingUsed.kind === "all" ? "TRUST-ALL (\"Her şeye onay\")" : standingUsed.kind === "blanket" ? "BLANKET approval" : "standing grant"} ${standingUsed.grant} (${standingUsed.span}, use ${standingUsed.uses}, until ${new Date(standingUsed.expiresAt).toISOString().slice(0, 16).replace("T", " ")} UTC${standingUsed.critical ? `, critical class: ${standingUsed.klass}` : ""})`;
+      approverReceipt = { scope: scopeMatch ? scopeMatch.scope : "default", via: standingUsed.kind === "all" ? "trust-all" : standingUsed.kind === "blanket" ? "blanket-grant" : "standing-grant", to: null };
+    }
     if (teamHit && deps.team && !deferredEligible && !(canAsk && teamHit.local)) {
       const q = { toolName: input.toolName, summary: await summaryOf(decision.rule), reason: decision.reason, ...(risk ? { risk } : {}) };
       const timeoutAnswer = { approved: false, via: "timeout", detail: `no answer in ${Math.round(deadline / 1000)}s` } as const;
@@ -760,10 +879,10 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
     /** File the parked request for this call (best effort, never changes a deny into anything else) and say how the operator answers it. */
     const parkIt = async (): Promise<string> => {
       try {
-        const req = deps.parked!.request(parkedCall, { summary: await summaryOf(decision.rule), reason: decision.reason }, { link: deps.deferredNotify?.wantLink === true });
+        const req = deps.parked!.request(parkedCall, { summary: await summaryOf(decision.rule), reason: decision.reason, ...(standingOffer ? { standing: standingOffer } : {}) }, { link: deps.deferredNotify?.wantLink === true });
         let phone = "";
         if (req.created && deps.deferredNotify && req.cmdHash && req.expiresAt !== undefined) {
-          const r = await deps.deferredNotify.send({ nonce: req.nonce, toolName: input.toolName, summary: req.summary ?? "", reason: req.reason ?? "", cmdHash: req.cmdHash, expiresAt: req.expiresAt, ...(req.linkToken ? { linkToken: req.linkToken } : {}) }).catch(() => ({ sent: false, detail: "" }));
+          const r = await deps.deferredNotify.send({ nonce: req.nonce, toolName: input.toolName, summary: req.summary ?? "", reason: req.reason ?? "", cmdHash: req.cmdHash, expiresAt: req.expiresAt, ...(req.linkToken ? { linkToken: req.linkToken } : {}), ...(standingOffer ? { standing: standingOffer } : {}) }).catch(() => ({ sent: false, detail: "" }));
           if (r.sent) phone = ", also sent to the operator's phone";
         }
         const mins = Math.max(1, Math.round((deps.parked!.useMs ?? 120_000) / 60_000));
@@ -781,20 +900,28 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
       const oneLine = decision.reason.replace(/\s+/g, " ");
       // A team-routed ask that does not let the local approver answer (route.local) is released only by the team's verdict.
       const teamOnly = teamHit !== null && deps.team !== undefined && !teamHit.local;
+      let ranOnPhone: { nonce: string; at: number; exit: number | null; finished: boolean; timedOut: boolean } | null = null;
       try {
         if (deps.deferredApprovals!.consume(call, { teamOnly })) {
           final = "allow";
           how = `${oneLine} — approved once by the operator`;
           approverReceipt = { scope: scopeMatch ? scopeMatch.scope : "default", via: "deferred-approved", to: null };
+        } else if ((ranOnPhone = deps.deferredApprovals!.phoneRun?.(call) ?? null) !== null) {
+          // The operator pressed "Onayla ve çalıştır": the approval was spent by that run. Still a deny (the agent must not run
+          // it a second time), but one that says what happened instead of minting a new ask for a command that already ran.
+          final = "deny";
+          const outcome = !ranOnPhone.finished ? "it is still running" : ranOnPhone.timedOut ? "it was stopped at the time limit" : `exit ${ranOnPhone.exit ?? "unknown"}`;
+          how = `already run ONCE by the operator from their phone (request ${ranOnPhone.nonce.slice(0, 8)}, ${outcome}) — do NOT run it again; its output stayed on the operator's machine, so check the result by reading state. Only if it must run a second time, send this identical call again and the operator will be asked (${oneLine})`;
+          approverReceipt = { scope: scopeMatch ? scopeMatch.scope : "default", via: "phone-run-done", to: null };
         } else {
-          const req = deps.deferredApprovals!.request(call, { summary: await summaryOf(decision.rule), reason: decision.reason }, { link: deps.deferredNotify?.wantLink === true, teamOnly });
+          const req = deps.deferredApprovals!.request(call, { summary: await summaryOf(decision.rule), reason: decision.reason, ...(standingOffer ? { standing: standingOffer } : {}) }, { link: deps.deferredNotify?.wantLink === true, teamOnly });
           const { nonce } = req;
           const id = nonce.slice(0, 8);
           // The same call is also put to the team; `team hub sync` turns their verdict into this request's decision.
           if (req.created && teamHit && deps.team) await withDeadline(deps.team.fileDeferred(teamHit, { nonce, toolName: input.toolName, summary: req.summary ?? "", ttlMs: (deps.deferredApprovals as { pendingMs?: number }).pendingMs ?? 600_000 }), 8_000, undefined).catch(() => undefined);
           let phone = "";
           if (req.created && deps.deferredNotify && req.cmdHash && req.expiresAt !== undefined) {
-            const r = await deps.deferredNotify.send({ nonce, toolName: input.toolName, summary: req.summary ?? "", reason: req.reason ?? "", cmdHash: req.cmdHash, expiresAt: req.expiresAt, ...(req.linkToken ? { linkToken: req.linkToken } : {}) }).catch(() => ({ sent: false, detail: "" }));
+            const r = await deps.deferredNotify.send({ nonce, toolName: input.toolName, summary: req.summary ?? "", reason: req.reason ?? "", cmdHash: req.cmdHash, expiresAt: req.expiresAt, ...(req.linkToken ? { linkToken: req.linkToken } : {}), ...(standingOffer ? { standing: standingOffer } : {}) }).catch(() => ({ sent: false, detail: "" }));
             if (r.sent) phone = " (also sent to the operator's phone)";
           }
           const waited = Boolean(deps.deferredNotify?.waitMs) && deps.deferredApprovals!.wait !== undefined
@@ -806,7 +933,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
           } else {
             final = "deny";
             const mins = Math.max(1, Math.round((deps.deferredApprovals!.useMs ?? 120_000) / 60_000));
-            const pendMins = Math.max(1, Math.round(((deps.deferredApprovals as { pendingMs?: number }).pendingMs ?? 600_000) / 60_000));
+            const pendMins = Math.max(1, Math.round(((deps.deferredApprovals as { pendingMs?: number }).pendingMs ?? 1_800_000) / 60_000));
             // One line, command first: the Hermes wire format keeps only the first line of the reason.
             how = `needs the operator's approval — ask them to run \`opengate approve ${id}\` in their own terminal${phone}, then retry this identical call within ${mins} minute${mins === 1 ? "" : "s"}; an unanswered request expires after ${pendMins} minute${pendMins === 1 ? "" : "s"} (${oneLine})`;
             approverReceipt = { scope: scopeMatch ? scopeMatch.scope : "default", via: "deferred-pending", to: null };
@@ -872,7 +999,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
       const chainMaySpeak = scopeMatch !== null || !canAsk || deps.policy.approverWhen === "always";
       if (chainMaySpeak && approver.available()) {
         const answer = await withDeadline(
-          approver.ask({ toolName: input.toolName, summary: await summaryOf(decision.rule), reason: decision.reason, ...(risk ? { risk } : {}) }),
+          approver.ask({ toolName: input.toolName, summary: await summaryOf(decision.rule), reason: decision.reason, ...(risk ? { risk } : {}), ...(standingOffer ? { standing: standingOffer } : {}) }),
           deadline,
           { approved: false, via: "timeout", detail: `no answer in ${Math.round(deadline / 1000)}s` } as const,
         ).catch(() => ({ approved: false, via: "error", detail: "approver failed" }));
@@ -883,7 +1010,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
           : { scope: "default", via: answer.via, to: null };
       } else if (!canAsk && !scopeMatch && deps.panelApprover?.available()) {
         const answer = await withDeadline(
-          deps.panelApprover.ask({ toolName: input.toolName, summary: await summaryOf(decision.rule), reason: decision.reason, ...(risk ? { risk } : {}) }),
+          deps.panelApprover.ask({ toolName: input.toolName, summary: await summaryOf(decision.rule), reason: decision.reason, ...(risk ? { risk } : {}), ...(standingOffer ? { standing: standingOffer } : {}) }),
           deadline,
           { approved: false, via: "timeout", detail: `no answer in ${Math.round(deadline / 1000)}s` } as const,
         ).catch(() => ({ approved: false, via: "error", detail: "panel approver failed" }));
@@ -931,6 +1058,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
 
   // A restore point before the command runs — only for calls that will run
   // (or may, after the dialog). Taken after the decision, so it cannot change it.
+  deps.clock?.lap("approval");
   let checkpoint: Checkpoint | null = null;
   if (final !== "deny" && !oversize && input.toolName === "Bash" && (deps.checkpoint || (guard && deps.checkpointHome)) && deps.policy.checkpoints !== "off") {
     const cmd = (input.toolInput as { command?: unknown } | null)?.command;
@@ -949,6 +1077,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
 
   // A call that does not run gives its budget reservation back (S-399). Fail-open: a lost release
   // only leaves the call counted, which is the safe direction.
+  deps.clock?.lap("checkpoint");
   if (reservation !== undefined && final !== "allow") {
     try {
       deps.ledger?.append({ agent, sessionId: input.sessionId, eventType: "CallUncounted", toolName: input.toolName, cwd: null, payload: { reservation } });
@@ -957,8 +1086,26 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
 
   // The recorder stays fail-open even inside the gate: a ledger failure must
   // never change a decision that has already been made.
+  let receiptId: number | undefined;
+  let loopKeyOf: string | null = null;
+  if (deps.loopGuard && deps.ledger) { try { loopKeyOf = deps.loopGuard.key(input.toolName, input.toolInput); } catch { loopKeyOf = null; } }
+  // Failure immunity (immunity.ts, opt-in, off without the policy key): the exact call has failed in a row and nothing
+  // identical worked since. Advice only: it never changes `final`, and any failure here leaves the decision as it was.
+  let immunity: { mode: string; sig: string; failures: number; advised: boolean } | undefined;
+  let advice: string | undefined;
+  if (deps.policy.immunity && final !== "deny" && !oversize) {
+    try {
+      const im = await import("./immunity.ts");
+      const hit = im.immunityHit(im.readImmunityTable(), input.toolName, input.toolInput, input.cwd ?? null);
+      if (hit) {
+        const advised = deps.policy.immunity.mode === "advise";
+        immunity = { mode: deps.policy.immunity.mode, sig: hit.sig, failures: hit.failures, advised };
+        if (advised) advice = im.adviceText(hit);
+      }
+    } catch { /* an advisory that cannot be built is not said */ }
+  }
   try {
-    deps.ledger?.append({
+    const written = deps.ledger?.append({
       // The same identity the rule was matched against above — a decision
       // filed under another agent's name is a receipt for the wrong actor.
       agent,
@@ -971,14 +1118,17 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
         policy_action: askFp && !remembered ? "ask" : decision.action,
         ...(askFp ? { call_fp: askFp, ...(askMayRepeat ? {} : { never: true }) } : {}),
         ...(remembered ? { remembered: true } : {}),
+        ...(standingUsed ? { standing_grant: { id: standingUsed.grant, use: standingUsed.uses, until: standingUsed.expiresAt, span: standingUsed.span, kind: standingUsed.kind, class: standingUsed.klass, critical: standingUsed.critical } } : {}),
         reason: how,
         ...(route ? { route: { field: route.field, from: redact(route.from), to: redact(route.to), applied: route.applied } } : {}),
         ...(approverReceipt ? { approver: { scope: approverReceipt.scope, via: approverReceipt.via, to: approverReceipt.to ? redact(approverReceipt.to) : null } } : {}),
         ...(judgeReceipt ? { judge: judgeReceipt } : {}),
         ...(budgetTriggered ? { budget: true } : {}),
+        ...(scopeReceipts.length ? { scope: scopeReceipts } : {}),
         ...(leaseError ? { lease_error: redact(leaseError) } : {}),
         ...(leaseUsed ? { lease: { id: leaseUsed.lease.id, level: leaseUsed.lease.level, until: leaseUsed.lease.expires, granted_by: leaseUsed.lease.actor, was: leaseUsed.was.action, was_reason: redact(leaseUsed.was.reason) } } : {}),
         ...(wouldHave ? { would_have: wouldHave } : {}),
+        ...(immunity ? { immunity } : {}),
         ...(injection ? { injection_taint: { receipt: injection.receipt, source: redact(injection.source), kinds: injection.kinds, category: injection.category, calls_since: injection.callsSince } } : {}),
         ...(decision.rule?.action === "allow" && decision.rule.expires !== undefined ? { rule_expires: decision.rule.expires } : {}),
         ...(rate.decisive ? { rate: { rule_id: rate.decisive.ruleId, window_s: rate.decisive.windowS, max: rate.decisive.max, observed: rate.decisive.observed, layer: rate.decisive.layer, reserved: rate.decisive.reserved } } : {}),
@@ -990,13 +1140,30 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
         tool_use_id: input.toolUseId,
         ...(oversize ? { oversize: { kind: oversize.kind, chars: oversize.chars } } : {}),
         summary: oversize ? `${input.toolName}: (${oversize.chars} characters)` : summarize(input.toolName, input.toolInput),
-        ...(deps.elapsedMs ? { ms: Math.round(deps.elapsedMs()) } : {}),
+        ...timing(deps),
+        ...(loopKeyOf ? { loop_key: loopKeyOf } : {}),
       },
     });
+    // The seam's `append` promises nothing about what it returns: a real ledger returns the event.
+    const id = (written as { id?: unknown } | undefined)?.id;
+    if (typeof id === "number") receiptId = id;
   } catch { /* fail-open: the decision stands */ }
+  // The shadow judge's turn comes after the decision and its receipt: queue what it would be sent, under the receipt's
+  // id. No receipt (the ledger failed) = nothing to attach a verdict to = nothing queued. Never throws into a decision.
+  if (shadowPending && receiptId !== undefined && deps.shadowQueue) {
+    try {
+      deps.shadowQueue({ v: 1, decision: receiptId, at: Date.now(), sessionId: input.sessionId, agent, toolName: input.toolName, cwd: input.cwd ?? null, policyAction: "allow", state: shadowPending.state, input: shadowPending.hash });
+    } catch { /* a lost shadow sample */ }
+  }
+  deps.clock?.lap("write");
+
+  // Loop guard, shadow (loop-guard.ts): after the receipt, never before the decision; it can only leave a receipt of its own.
+  if (loopKeyOf && receiptId !== undefined) {
+    try { deps.loopGuard!.observe({ sessionId: input.sessionId, agent, toolName: input.toolName, key: loopKeyOf, eventId: receiptId }); } catch { /* shadow: nothing depends on it */ }
+  }
 
   // The renderer only gets a route when it is both real and applied — an
   // unapplied route has already become a plain deny above, with nowhere for
   // `updated_input` to go, so passing it along would be dead weight at best.
-  return io.render(final, `opengate: ${how}`, route?.applied ? { field: route.field, to: route.to } : undefined, systemMessage, final === "allow" ? updatedInput : undefined);
+  return io.render(final, `opengate: ${how}`, route?.applied ? { field: route.field, to: route.to } : undefined, systemMessage, final === "allow" ? updatedInput : undefined, final === "allow" ? advice : undefined);
 }

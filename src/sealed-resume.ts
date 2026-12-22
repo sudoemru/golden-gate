@@ -6,7 +6,9 @@
  * context rolled over, the approval is wasted. Serai calls the fix "sealed resume". This is ours, built so it cannot
  * widen what an approval means:
  *
- *  - SEAL: when an ask is recorded (and only if the operator ran `opengate sealed enable`), the exact call
+ *  - SEAL: when an ask is recorded — for Hermes by default (H3: an approved call could not be reproduced from its
+ *    120-character summary), for Claude Code / Codex / the MCP proxy only if the operator ran `opengate sealed enable`;
+ *    `opengate sealed disable` switches it off for every harness — the exact call
  *    (tool, input, cwd) is stored encrypted — AES-256-GCM, key = HMAC(approval-secret, "og-resume-key"), AAD = the
  *    request nonce — in `<home>/resume/<nonce>.seal` (0600). It never enters the ledger and never reaches a panel,
  *    a chat or a log; the ledger keeps only the fingerprint it already held.
@@ -38,21 +40,50 @@ const dir = (home: string): string => join(home, "resume");
 const NONCE = /^[0-9a-f]{24}$/;
 const HANDLE = /^rs1:([0-9a-f]{24}):([0-9a-f]{20})$/;
 
+/** Explicitly ON (`opengate sealed enable`): what Claude Code, Codex and the MCP proxy need before anything is parked or sealed. */
 export const resumeEnabled = (home: string): boolean => existsSync(join(dir(home), "enabled"));
+
+/**
+ * Three states, two marker files: `enabled` (the operator said on), `disabled` (the operator said off), neither = the
+ * default. The default is ON for Hermes only: its ask never waits, so without the seal an approved call has to be
+ * reproduced by the agent from memory. An explicit `disabled` wins over everything.
+ */
+export type ResumeSetting = "on" | "off" | "default";
+export function resumeSetting(home: string): ResumeSetting {
+  if (existsSync(join(dir(home), "disabled"))) return "off";
+  return resumeEnabled(home) ? "on" : "default";
+}
+/** Does an ask of this harness get sealed? `on` → every harness; `default` → Hermes only; `off` → none. */
+export function resumeEnabledFor(home: string, harness: string | undefined): boolean {
+  const s = resumeSetting(home);
+  return s === "on" || (s === "default" && harness === "hermes");
+}
 export function setResumeEnabled(home: string, on: boolean): void {
   mkdirSync(dir(home), { recursive: true, mode: 0o700 });
-  const f = join(dir(home), "enabled");
-  if (on) writeFileSync(f, "1\n", { mode: 0o600 }); else rmSync(f, { force: true });
+  const yes = join(dir(home), "enabled"), no = join(dir(home), "disabled");
+  if (on) { rmSync(no, { force: true }); writeFileSync(yes, "1\n", { mode: 0o600 }); }
+  else { rmSync(yes, { force: true }); writeFileSync(no, "1\n", { mode: 0o600 }); }
+}
+/** One line for `sealed status` and `doctor`. */
+export function resumeSettingLine(home: string): string {
+  const s = resumeSetting(home);
+  return s === "on" ? "ON for every harness (opengate sealed enable)"
+    : s === "off" ? "OFF (opengate sealed disable): no ask is sealed; \"Onayla ve çalıştır\" and `opengate sealed run` have nothing to run"
+    : "default: ON for Hermes, off for Claude Code / Codex / the MCP proxy (opengate sealed enable turns those on, opengate sealed disable turns all off)";
 }
 
 const key = (home: string): Buffer => createHmac("sha256", approvalSecret(home)).update("og-resume-key").digest();
 const mac = (home: string, nonce: string, fingerprint: string): string =>
   createHmac("sha256", approvalSecret(home)).update(`og-resume\0${nonce}\0${fingerprint}`).digest("hex").slice(0, 20);
 
-/** Store the exact call, encrypted. Returns false (and stores nothing) when sealing is off, the call is too big or anything fails. */
-export function sealCall(home: string, nonce: string, call: ApprovalCall, ext = ".seal"): boolean {
+/**
+ * Store the exact call, encrypted. Returns false (and stores nothing) when sealing is off, the call is too big or anything fails.
+ * `harness` is whose ask it is: absent = only an explicit `sealed enable` seals (Claude Code, Codex, the proxy); "hermes" is
+ * sealed by default.
+ */
+export function sealCall(home: string, nonce: string, call: ApprovalCall, ext = ".seal", harness?: string): boolean {
   try {
-    if (!resumeEnabled(home) || !NONCE.test(nonce)) return false;
+    if (!resumeEnabledFor(home, harness) || !NONCE.test(nonce)) return false;
     const plain = Buffer.from(JSON.stringify({ toolName: call.toolName, toolInput: call.toolInput, cwd: call.cwd }), "utf8");
     if (plain.length > MAX_SEAL_BYTES) return false;
     const iv = randomBytes(12);
@@ -114,12 +145,29 @@ function openSeal(home: string, nonce: string, ext = ".seal"): ApprovalCall | nu
   } catch { return null; }
 }
 
+/** Is the exact call of this request on disk (so it can be re-asked or run from the phone)? */
+export const hasSeal = (home: string, nonce: string): boolean => NONCE.test(nonce) && existsSync(join(dir(home), `${nonce}.seal`));
+
+/**
+ * "Yeniden iste" (approval-reask.ts): the re-issued request gets a new id, and the seal's AAD is the id, so the stored call
+ * is opened under the old id and sealed again under the new one. The old file is removed. False = there was nothing to move
+ * (sealing off, swept, damaged): the new request still works through the agent's identical retry.
+ */
+export function resealCall(home: string, oldNonce: string, newNonce: string, harness?: string): boolean {
+  try {
+    if (!NONCE.test(oldNonce) || !NONCE.test(newNonce) || !hasSeal(home, oldNonce)) return false;
+    const call = openSeal(home, oldNonce);
+    rmSync(join(dir(home), `${oldNonce}.seal`), { force: true });
+    return call ? sealCall(home, newNonce, call, ".seal", harness) : false;
+  } catch { return false; }
+}
+
 /** Seals older than their possible use window are removed: an input that cannot be redeemed has no reason to stay on disk. */
 export function sweepSeals(home: string, now = Date.now()): number {
   let n = 0;
   try {
     for (const f of readdirSync(dir(home))) {
-      if (!f.endsWith(".seal") && !f.endsWith(".ccseal")) continue;
+      if (!f.endsWith(".seal") && !f.endsWith(".ccseal") && !f.endsWith(".out")) continue;
       const p = join(dir(home), f);
       try { if (now - statSync(p).mtimeMs > SEAL_KEEP_MS) { rmSync(p, { force: true }); n++; } } catch { /* raced */ }
     }
@@ -133,7 +181,7 @@ const parse = (p: string | null): Record<string, unknown> => { try { return p ? 
 /** Harness labels whose parked asks `sealed list|run` may redeem. `mcp-proxy` is not one: the proxy itself runs the sealed arguments. */
 export const RESUMABLE_HARNESSES: readonly string[] = ["hermes", "claude-code", "codex"];
 
-type Req = { harness: string; nonce: string; fingerprint: string; toolName: string; summary: string; cmdHash: string; expiresAt: number; useMs: number | undefined };
+type Req = { harness: string; nonce: string; fingerprint: string; toolName: string; summary: string; cmdHash: string; expiresAt: number; useMs: number | undefined; /** Released only by the team's verdict (deferred-approval.ts): a local approve is not enough. */ teamOnly: boolean };
 type NonceState = { req: Req | null; firstAnswer: { approve: boolean; at: number; via: string } | null; consumed: boolean };
 
 function stateOf(ledger: Ledger, nonce: string, now: number): NonceState {
@@ -145,7 +193,7 @@ function stateOf(ledger: Ledger, nonce: string, now: number): NonceState {
     if (p.nonce !== nonce) continue;
     if (r.event_type === "ApprovalRequested") {
       if (typeof p.harness === "string" && RESUMABLE_HARNESSES.includes(p.harness) && typeof p.fingerprint === "string" && typeof p.expiresAt === "number") {
-        st.req = { harness: p.harness, nonce, fingerprint: p.fingerprint, toolName: String(p.toolName ?? ""), summary: String(p.summary ?? ""), cmdHash: String(p.cmdHash ?? ""), expiresAt: p.expiresAt, useMs: typeof p.useMs === "number" ? p.useMs : undefined };
+        st.req = { harness: p.harness, nonce, fingerprint: p.fingerprint, toolName: String(p.toolName ?? ""), summary: String(p.summary ?? ""), cmdHash: String(p.cmdHash ?? ""), expiresAt: p.expiresAt, useMs: typeof p.useMs === "number" ? p.useMs : undefined, teamOnly: p.teamOnly === true };
       }
     } else if (r.event_type === "ApprovalDecision") {
       if (!st.firstAnswer) st.firstAnswer = { approve: p.decision === "approve", at: Date.parse(r.ts), via: String(p.via ?? "") };
@@ -204,14 +252,34 @@ export function redeem(ledger: Ledger, home: string, handle: string, opts: { now
   if (!st.req) return no("unknown", "no such request, or it is older than the ledger window");
   const want = Buffer.from(mac(home, nonce, st.req.fingerprint)), got = Buffer.from(m[2]!);
   if (want.length !== got.length || !timingSafeEqual(want, got)) return no("bad-handle", "the handle does not match this approval");
+  return spend(ledger, home, nonce, { ...st, req: st.req }, now, opts.useMs ?? DEFERRED_USE_MS, "resume");
+}
+
+/**
+ * The same spend-once redemption for a caller that has ALREADY proven it speaks for this very request: the Telegram chat
+ * loop after it verified the signed "Onayla ve çalıştır" button (approval-sign.ts `signRun`) and wrote the approval. No
+ * handle is involved; every other check is the one `redeem` makes — first answer is an approve, inside the use window,
+ * hash intact, nobody consumed it, earliest receipt wins, sealed input re-fingerprinted against the approved fingerprint.
+ */
+export function redeemApproved(ledger: Ledger, home: string, nonce: string, opts: { now?: number; useMs?: number; via?: string } = {}): Redeemed {
+  const now = opts.now ?? Date.now();
+  if (!NONCE.test(nonce)) return no("malformed", "not a request id");
+  const st = stateOf(ledger, nonce, now);
+  if (!st.req) return no("unknown", "no such request, or it is older than the ledger window");
+  // A team-routed ask is released by the team's verdict only (the gate ignores a local approve for it): a phone tap must not run it.
+  if (st.req.teamOnly) return no("not-approved", "this ask is released only by the team's verdict; it is not run from the phone");
+  return spend(ledger, home, nonce, { ...st, req: st.req }, now, opts.useMs ?? DEFERRED_USE_MS, opts.via ?? "phone-run");
+}
+
+function spend(ledger: Ledger, home: string, nonce: string, st: NonceState & { req: Req }, now: number, useMs: number, via: string): Redeemed {
   if (commandHash(st.req.toolName, st.req.summary) !== st.req.cmdHash) return no("tampered", "the stored request no longer matches its hash");
-  const state = classify(st, opts.useMs ?? DEFERRED_USE_MS, now);
+  const state = classify(st, useMs, now);
   if (state === "awaiting-approval") return no("not-approved", "not approved yet — answer it first (opengate approve " + nonce.slice(0, 8) + ")");
   if (state === "denied") return no("denied", "it was denied");
   if (state === "spent") return no("spent", "this approval was already used (by the agent's retry or an earlier resume)");
   if (state === "expired") return no("expired", "the use window ran out; ask again");
   // Spend FIRST, then read. The earliest receipt wins a race with the agent's own retry or a second resume.
-  const mark = ledger.append({ agent: "opengate", sessionId: "resume", eventType: "ApprovalDeferredConsumed", toolName: st.req.toolName, cwd: null, payload: { nonce, fingerprint: st.req.fingerprint, via: "resume" } });
+  const mark = ledger.append({ agent: "opengate", sessionId: "resume", eventType: "ApprovalDeferredConsumed", toolName: st.req.toolName, cwd: null, payload: { nonce, fingerprint: st.req.fingerprint, via } });
   const first = ledger.database.prepare("SELECT id FROM events WHERE event_type = 'ApprovalDeferredConsumed' AND payload LIKE ? ORDER BY id LIMIT 1").get(`%${nonce}%`) as { id: number } | undefined;
   if (!first || first.id !== mark.id) return no("lost-race", "another consumer used this approval first");
   const call = openSeal(home, nonce);

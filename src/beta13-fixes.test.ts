@@ -295,7 +295,7 @@ test("update: GitHub 404 without a token names GH_TOKEN/GITHUB_TOKEN; with one i
 
 // ── (6) approval windows ─────────────────────────────────────────────────────
 test("approvals.pending is the request window, separate from approvals.ttl; bounds and typos hold", () => {
-  assert.equal(APPROVAL_PENDING_DEFAULT_MS, 10 * 60_000);
+  assert.equal(APPROVAL_PENDING_DEFAULT_MS, 30 * 60_000);
   assert.equal(parseApprovalPending("30m"), 30 * 60_000);
   assert.equal(parseApprovalPending("60m"), 60 * 60_000);
   assert.equal(parseApprovalPending("61m"), null);
@@ -304,12 +304,12 @@ test("approvals.pending is the request window, separate from approvals.ttl; boun
   assert.deepEqual(sanitizeApprovals({ ttl: "30m", pending: "30m" }), { ttl: "30m", pending: "30m" });
   assert.deepEqual(sanitizeApprovals({ pending: "20m" }), { pending: "20m" });
   assert.equal(sanitizeApprovals({ pending: "2h" }), undefined);
-  assert.equal(approvalPendingMs({}), 10 * 60_000);
+  assert.equal(approvalPendingMs({}), 30 * 60_000);
   assert.equal(approvalPendingMs({ approvals: { pending: "25m" } }), 25 * 60_000);
   // the window the gate runs with: ttl alone does NOT move the request window (the 07.11 finding)
   const w = deferredWindowsFor({ approvals: { ttl: "30m" } }, {});
   assert.equal(w.useMs, 30 * 60_000);
-  assert.equal(w.pendingMs, 10 * 60_000);
+  assert.equal(w.pendingMs, 30 * 60_000);
   const both = deferredWindowsFor({ approvals: { ttl: "30m", pending: "30m" } }, { OPENGATE_DEFERRED_PENDING_S: "60" });
   assert.equal(both.pendingMs, 30 * 60_000, "the home policy beats the environment");
   assert.match(approvalsProblem({ pending: "2h" }) ?? "", /approvals\.pending.*30s–60m/);

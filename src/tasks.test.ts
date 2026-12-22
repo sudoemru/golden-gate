@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Ledger } from "./ledger.ts";
-import { TaskStore, RECEIPT_WINDOW } from "./tasks.ts";
+import { TaskStore, RECEIPT_WINDOW, todoCountLine } from "./tasks.ts";
 import { writeTimeline } from "./provenance.ts";
 import { rmTree } from "./fs.testkit.ts";
 
@@ -155,4 +155,24 @@ test("writeTargetsSince is writeTimeline(writeEvents()) with a floor on the time
   }
   assert.ok(writeTimeline(all).length >= 5);
   f.cleanup();
+});
+
+test("#340: the count line names which number a list is — this directory, or every project", () => {
+  const f = fixture();
+  try {
+    f.store.add({ content: "a", sessionId: "s1", scope: "/p" });
+    f.store.add({ content: "b", sessionId: "s1", scope: "/p" });
+    const done = f.store.add({ content: "c", sessionId: "s1", scope: "/p" });
+    f.store.add({ content: "d", sessionId: "s1", scope: "/q" });
+    f.store.add({ content: "e", sessionId: "s1", scope: "/q" });
+    assert.ok(f.store.close(done.id));
+    assert.equal(f.store.countOpen("/p"), 2);
+    assert.equal(f.store.countOpen(), 4);
+    assert.equal(todoCountLine(f.store, "/p", 2), "2 open for /p · 2 more in other projects — opengate todo --all.");
+    assert.equal(todoCountLine(f.store, undefined, 4), "4 open in all projects.");
+    assert.equal(todoCountLine(f.store, undefined, 3), "4 open in all projects (3 shown).");
+    assert.equal(todoCountLine(f.store, "/nowhere"), "0 open for /nowhere · 4 more in other projects — opengate todo --all.");
+    f.store.close(f.store.open(undefined, "/q")[0]!.id); f.store.close(f.store.open(undefined, "/q")[0]!.id);
+    assert.equal(todoCountLine(f.store, "/p", 2), "2 open for /p.", "nothing elsewhere: no 'more' clause");
+  } finally { f.cleanup(); }
 });

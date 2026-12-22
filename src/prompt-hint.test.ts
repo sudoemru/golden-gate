@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Ledger } from "./ledger.ts";
 import { MemoryStore } from "./memory.ts";
-import { HINT_FACTS_MAX, HINT_FACTS_TOKENS, HINT_MAX_CHARS, HINT_MIN_HITS, HINT_MIN_TERMS, focusText, isName, promptFacts, promptHint, replayHints } from "./prompt-hint.ts";
+import { HINT_FACTS_MAX, HINT_FACTS_TOKENS, HINT_MAX_CHARS, HINT_MIN_HITS, HINT_MIN_TERMS, HINT_BUDGET_MS, HintBudgetExceeded, focusText, isName, promptFacts, promptHint, replayHints } from "./prompt-hint.ts";
 
 function fixture() {
   const ledger = new Ledger(join(mkdtempSync(join(tmpdir(), "og-hint-")), "ledger.db"));
@@ -136,5 +136,62 @@ test("a stale fact — its source file written after it was learned — is never
   assert.ok(promptFacts(f.store, prompt, { events: f.ledger.scanAll() }), "fresh: volunteered");
   f.ledger.append({ agent: "t", sessionId: "s", eventType: "PostToolUse", toolName: "Write", cwd: "/repo", payload: { tool_input: { file_path: "/repo/bridge.yaml" } } });
   assert.equal(promptFacts(f.store, prompt, { events: f.ledger.scanAll() }), null, "stale: silent");
+  f.ledger.close();
+});
+
+test("staleness looked up for the candidates only gives the same answers as reading every event", () => {
+  const f = fixture();
+  const read = (file: string) => f.ledger.append({ agent: "t", sessionId: "s", eventType: "PostToolUse", toolName: "Read", cwd: "/repo", payload: { tool_input: { file_path: file } } });
+  const write = (file: string) => f.ledger.append({ agent: "t", sessionId: "s", eventType: "PostToolUse", toolName: "Write", cwd: "/repo", payload: { tool_input: { file_path: file } } });
+  write("/repo/bridge.yaml"); // before the fact was learned: cannot make it stale
+  const a = read("/repo/bridge.yaml");
+  f.store.add({ kind: "fact", content: "The zephyrgate quokkaflow bridge is configured in bridge.yaml", scope: "/repo", confidence: 0.8, sourceEventIds: [a.id] });
+  const b = read("/repo/relay.yaml");
+  f.store.add({ kind: "fact", content: "The zephyrgate quokkaflow relay retries are set in relay.yaml", scope: "/repo", confidence: 0.8, sourceEventIds: [b.id] });
+  const prompt = "how are the zephyrgate quokkaflow bridge and relay configured here?";
+  const ids = (r: ReturnType<typeof promptFacts>) => r?.facts.map((x) => x.id).sort() ?? null;
+  const both = (label: string) => {
+    const lazy = promptFacts(f.store, prompt, { staleness: f.ledger });
+    assert.deepEqual(ids(lazy), ids(promptFacts(f.store, prompt, { events: f.ledger.scanAll() })), label);
+    return lazy;
+  };
+  assert.equal(both("fresh")?.facts.length, 2);
+  write("/repo/unrelated.yaml");
+  assert.equal(both("an unrelated write")?.facts.length, 2);
+  write("/repo/relay.yaml");
+  assert.equal(both("one fact's file written")?.facts.length, 1);
+  write("/repo/bridge.yaml");
+  assert.equal(both("both written"), null);
+  // The seam reads the candidates' receipts and the writes since them — never every write event.
+  let asked: number[] = [], since: string[] = [];
+  promptFacts(f.store, "why does sync-public block this file as a private path?", { staleness: { getMany: (x) => { asked = x; return f.ledger.getMany(x); }, writeTargetsSince: (ts) => { since.push(ts); return f.ledger.writeTargetsSince(ts); } } });
+  assert.equal(asked.length, 1, "one candidate, one receipt");
+  assert.equal(since.length, 0, "its source is a shell command: no file behind it, no write is read");
+  f.ledger.close();
+});
+
+test("K11: a hint that runs out of time is dropped with HintBudgetExceeded, at the stage the clock was looked at", () => {
+  const f = fixture();
+  for (let i = 0; i < 600; i++) f.add(`Filler fact number ${i} about nothing in particular`);
+  const prompt = "why does sync-public block this file as a private path?";
+  assert.equal(HINT_BUDGET_MS, 800);
+  assert.ok(promptFacts(f.store, prompt, { expired: () => false }), "inside the budget: the hint");
+  assert.throws(() => promptFacts(f.store, prompt, { expired: () => true }), (e: unknown) => e instanceof HintBudgetExceeded && e.stage === "start");
+  // Time runs out while the facts are being scanned: the stride check stops it there, not at the end.
+  let looks = 0;
+  assert.throws(() => promptFacts(f.store, prompt, { expired: () => ++looks > 3 }), (e: unknown) => e instanceof HintBudgetExceeded && e.stage === "tokenising");
+  // A prompt that would say nothing never looks at the clock's verdict (machine text, too short).
+  assert.equal(promptFacts(f.store, "ok thanks", { expired: () => true }), null);
+  f.ledger.close();
+});
+
+test("every fact's sources come back from one read, identical to the per-fact lookup", () => {
+  const f = fixture();
+  const e2 = f.ledger.append({ agent: "t", sessionId: "s", eventType: "PostToolUse", toolName: "Bash", payload: { tool_input: { command: "ls" } }, cwd: "/repo" });
+  const e3 = f.ledger.append({ agent: "t", sessionId: "s", eventType: "PostToolUse", toolName: "Bash", payload: { tool_input: { command: "pwd" } }, cwd: "/repo" });
+  const multi = f.store.add({ kind: "fact", content: "A fact that cites several receipts at once", scope: "/repo", confidence: 0.8, sourceEventIds: [e3.id, e2.id] });
+  for (const m of f.store.all()) assert.deepEqual(m.sourceEventIds, f.store.sourcesOf(m.id), `fact ${m.id}`);
+  assert.deepEqual(f.store.current().find((m) => m.id === multi.id)!.sourceEventIds, [e2.id, e3.id]);
+  assert.deepEqual(f.store.current("/other").map((m) => m.sourceEventIds.length), [1]);
   f.ledger.close();
 });

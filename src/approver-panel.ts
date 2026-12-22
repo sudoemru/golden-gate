@@ -25,10 +25,13 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { Ledger, opengateHome } from "./ledger.ts";
+import { approvalDuties } from "./duties.ts";
 import { redact } from "./redact.ts";
 import { pollAnswer } from "./approver-smtp.ts";
 import type { Approval, Approver } from "./approver.ts";
 import { DEFERRED_PENDING_MS } from "./deferred-approval.ts";
+import { grantFromRequest, standingRecord, type StandingPolicy } from "./standing.ts";
+import { standingSpanText } from "./approval-ttl.ts";
 
 /** A panel that has not polled for this long is not being watched. */
 export const PRESENCE_MS = 15_000;
@@ -73,6 +76,7 @@ export function panelApprover(deps: { dbPath?: string; home?: string; deadlineMs
           payload: {
             via: "panel", nonce, expiresAt: started + deadlineMs, toolName: q.toolName,
             summary: redact(q.summary).slice(0, 400), reason: redact(q.reason).slice(0, 300), ...(q.risk ? { risk: q.risk } : {}),
+            ...(q.standing ? { standing: standingRecord(q.standing) } : {}),
           },
         }).id;
       } catch (err) {
@@ -89,11 +93,11 @@ export function panelApprover(deps: { dbPath?: string; home?: string; deadlineMs
   };
 }
 
-export type PendingPanelApproval = { nonce: string; ts: string; expiresAt: number; toolName: string; summary: string; reason: string; risk?: string; harness?: string; deferred?: boolean };
+export type PendingPanelApproval = { nonce: string; ts: string; expiresAt: number; toolName: string; summary: string; reason: string; risk?: string; harness?: string; deferred?: boolean; /** The named team hub a mirrored team ask came from. */ hub?: string };
 
 /** Requests the panel may still answer: panel-routed, not yet decided, not expired. */
 export function pendingApprovals(ledger: Ledger, now = Date.now()): PendingPanelApproval[] {
-  // Deferred (Hermes) requests stay answerable for 10 minutes, longer than a waiting approver's deadline.
+  // Deferred (Hermes) requests stay answerable for 30 minutes by default, longer than a waiting approver's deadline.
   const since = new Date(now - Math.max(PANEL_DEADLINE_MS, DEFERRED_PENDING_MS) - 60_000).toISOString();
   const rows = ledger.database
     .prepare("SELECT ts, event_type, payload FROM events WHERE ts >= ? AND event_type IN ('ApprovalRequested','ApprovalDecision') ORDER BY id")
@@ -105,7 +109,7 @@ export function pendingApprovals(ledger: Ledger, now = Date.now()): PendingPanel
     try { p = JSON.parse(r.payload ?? "{}") as Record<string, unknown>; } catch { continue; }
     if (r.event_type === "ApprovalDecision") { if (typeof p.nonce === "string") decided.add(p.nonce); continue; }
     if (p.via !== "panel" || typeof p.nonce !== "string" || typeof p.expiresAt !== "number") continue;
-    asked.push({ nonce: p.nonce, ts: r.ts, expiresAt: p.expiresAt, toolName: String(p.toolName ?? ""), summary: String(p.summary ?? ""), reason: String(p.reason ?? ""), ...(typeof p.risk === "string" ? { risk: p.risk } : {}), ...(typeof p.harness === "string" ? { harness: p.harness } : {}), ...(p.deferred === true ? { deferred: true } : {}) });
+    asked.push({ nonce: p.nonce, ts: r.ts, expiresAt: p.expiresAt, toolName: String(p.toolName ?? ""), summary: String(p.summary ?? ""), reason: String(p.reason ?? ""), ...(typeof p.risk === "string" ? { risk: p.risk } : {}), ...(typeof p.harness === "string" ? { harness: p.harness } : {}), ...(p.deferred === true ? { deferred: true } : {}), ...(typeof p.hub === "string" && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(p.hub) ? { hub: p.hub } : {}) });
   }
   return asked.filter((a) => !decided.has(a.nonce) && a.expiresAt > now);
 }
@@ -114,19 +118,34 @@ export function pendingApprovals(ledger: Ledger, now = Date.now()): PendingPanel
  * The panel's answer. Refused unless the request is still pending. The message is the operator's feedback line:
  * what was approved and (deferred asks) until when the identical retry still passes — or why nothing happened.
  */
-export function decideApproval(ledger: Ledger, nonce: string, decision: "approve" | "deny", now = Date.now(), via: "panel" | "cli" = "panel", opts: { useMs?: number } = {}): { ok: boolean; message: string } {
+export type DecideOpts = {
+  useMs?: number;
+  /** Standing approval (standing.ts): approve for this long instead of once. Needs `policy` (the HOME policy) to be checked against its switch and cap. */
+  forMs?: number;
+  policy?: StandingPolicy;
+};
+
+export function decideApproval(ledger: Ledger, nonce: string, decision: "approve" | "deny", now = Date.now(), via: "panel" | "cli" = "panel", opts: DecideOpts = {}): { ok: boolean; message: string } {
   const p = pendingApprovals(ledger, now).find((a) => a.nonce === nonce);
   if (!p) return { ok: false, message: explainNoRequest(ledger, nonce, now) };
-  ledger.append({ agent: via === "cli" ? "opengate" : "panel", sessionId: `${via}-approval`, eventType: "ApprovalDecision", payload: { nonce, decision, via } });
+  const wantsGrant = decision === "approve" && opts.forMs !== undefined;
+  ledger.append({ agent: via === "cli" ? "opengate" : "panel", sessionId: `${via}-approval`, eventType: "ApprovalDecision", payload: { nonce, decision, via, ...(wantsGrant ? { for: standingSpanText(opts.forMs!) } : {}), ...approvalDuties(ledger, nonce, via === "cli" ? "operator" : "panel") } });
   const v = requestViews(ledger, now).find((r) => r.nonce === nonce);
-  return { ok: true, message: v ? resultLine(v, decision, now, opts.useMs) : `${decision === "approve" ? "approved" : "denied"} ${nonce.slice(0, 8)}: ${p.toolName}` };
+  let line = v ? resultLine(v, decision, now, opts.useMs) : `${decision === "approve" ? "approved" : "denied"} ${nonce.slice(0, 8)}: ${p.toolName}`;
+  if (wantsGrant) {
+    const g = grantFromRequest(ledger, nonce, opts.forMs!, { via, policy: opts.policy ?? {}, now });
+    line += g.ok
+      ? `\nstanding grant ${g.grant.id}: this exact call (same agent, tool, input and directory) runs without asking until ${new Date(g.grant.expiresAt).toISOString().slice(0, 16).replace("T", " ")} UTC (${standingSpanText(g.grant.spanMs)})${g.grant.critical ? ` — ⚠ critical class: ${g.grant.klass}` : ""}. List: opengate grants · end it: opengate revoke ${g.grant.id}`
+      : `\nno standing grant: ${g.message}`;
+  }
+  return { ok: true, message: line };
 }
 
 /**
  * `opengate approve|deny <id>`: resolve a (prefix of a) request id and answer it. One line comes back either
  * way — what was approved and until when, or exactly why nothing was (unknown, ambiguous, answered, expired).
  */
-export function answerById(ledger: Ledger, id: string, decision: "approve" | "deny", now = Date.now(), opts: { useMs?: number } = {}): { ok: boolean; message: string } {
+export function answerById(ledger: Ledger, id: string, decision: "approve" | "deny", now = Date.now(), opts: DecideOpts = {}): { ok: boolean; message: string } {
   const want = id.trim().toLowerCase();
   if (!/^[0-9a-f]{6,64}$/.test(want)) return { ok: false, message: `cannot ${decision} "${id.slice(0, 40)}": give the id shown by \`opengate approvals\` (at least 6 hex characters)` };
   const hits = pendingApprovals(ledger, now).filter((a) => a.nonce.startsWith(want));

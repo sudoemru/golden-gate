@@ -5,9 +5,10 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync, existsSync } from "node:fs";
 
-const MAX_PACKED = 1_700_000;    // bytes; beta.5 is 1.10 MB; beta.30 is 1,606,900 B (vault: 11 new dist files, secret request/exec/fill), budget raised from 1.6 MB
-const MAX_UNPACKED = 5_500_000;  // beta.5 is 3.59 MB; beta.25 is 5.02 MB (panel cache + generated d.ts), budget raised from 5.0 MB
-const MAX_FILES = 600;           // beta.5 is 411
+// beta.35 (51 merged PRs: model layer, approvals, latency stack, F1/F2 commands): 1,992,787 B packed, 6,498,489 B unpacked, 701 files; budgets raised from 1.8 MB / 6.0 MB / 650 files.
+const MAX_PACKED = 2_100_000;    // bytes; beta.5 is 1.10 MB; beta.30 is 1,606,900 B; Phase 0 approvals (#66) is ~1,685,000 B, budget raised from 1.7 MB
+const MAX_UNPACKED = 6_800_000;  // beta.5 is 3.59 MB; beta.25 is 5.02 MB; Phase 0 approvals (#66) is 5,511,359 B (re-ask, phone run), budget raised from 5.5 MB
+const MAX_FILES = 760;           // beta.5 is 411; Phase 0 approvals (#66) is 593
 
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const problems = [];

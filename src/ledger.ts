@@ -387,6 +387,11 @@ export class Ledger {
       -- Prompt-injection taint (injection-taint.ts): the gate asks, per call, whether this session read untrusted
       -- instructions. The literal predicate keeps that one lookup off the session's whole history.
       CREATE INDEX IF NOT EXISTS idx_events_untrusted ON events(session_id, id) WHERE event_type = 'UntrustedContentSeen';
+      -- Operating mode (mode.ts): the gate asks for the newest ModeChanged before a blanket or trust-all grant is used.
+      -- A handful of rows; the literal predicate keeps that lookup off the whole table.
+      CREATE INDEX IF NOT EXISTS idx_events_mode_changed ON events(id) WHERE event_type = 'ModeChanged';
+      -- Briefing-card removals (brief.ts): SessionStart asks whether a card's receipt was removed after it was set.
+      CREATE INDEX IF NOT EXISTS idx_events_brief_removed ON events(id) WHERE event_type = 'BriefRemoved';
     `);
     // Fresh databases are created at v1 above and migrated up like any other,
     // so the upgrade path is exercised on every install rather than only on
@@ -550,6 +555,30 @@ export class Ledger {
       return event;
     } catch (err) {
       this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  /**
+   * Run `fn` in ONE write transaction on this connection. `append` inside it writes a receipt in that same transaction
+   * (same hashing and sealing as `append()`), so a side-table change and its receipt land together or not at all.
+   * `fn` must be synchronous and must not call `append()`/`appendIf()` (they open their own transaction). A throw rolls
+   * everything back and is rethrown. Used by job leases (job-lease.ts).
+   */
+  transact<T>(fn: (tx: { db: DatabaseSync; append: (e: EventInput, at?: Date) => LedgerEvent }) => T): T {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = fn({
+        db: this.db,
+        append: (e, at = new Date()) => {
+          const payload = truncatePayload(e.payload);
+          return this.insertLocked(e, { ts: at.toISOString(), payload, payloadBytes: payloadSize(e.payload), stored: this.sealForStorage(payload, e.sessionId) });
+        },
+      });
+      this.db.exec("COMMIT");
+      return result;
+    } catch (err) {
+      try { this.db.exec("ROLLBACK"); } catch { /* already closed */ }
       throw err;
     }
   }
@@ -872,6 +901,14 @@ export class Ledger {
   }
 
   /**
+   * The newest `ModeChanged` receipt (mode.ts), or null. The type is a literal on purpose: SQLite uses the partial
+   * index `idx_events_mode_changed` only for this exact predicate, and the gate asks this on its way to a wide grant.
+   */
+  lastModeChange(): LedgerEvent | null {
+    return mapRows(this.db.prepare("SELECT * FROM events WHERE event_type = 'ModeChanged' ORDER BY id DESC LIMIT 1").all() as Array<Record<string, unknown>>, this.key)[0] ?? null;
+  }
+
+  /**
    * Events of one type written after `afterId`, oldest first. The id is the
    * rowid, so this reads only the new tail — what a poll loop needs. Measured
    * 26.09: an approval poll that re-read the whole ledger took 331 ms a pass
@@ -879,6 +916,13 @@ export class Ledger {
    */
   ofTypeAfter(eventType: string, afterId: number): LedgerEvent[] {
     return mapRows(this.db.prepare("SELECT * FROM events WHERE id > ? AND event_type = ? ORDER BY id ASC").all(afterId, eventType) as Array<Record<string, unknown>>, this.key);
+  }
+
+  /** Events of several types written after `afterId`, oldest first, in ONE pass over the table (`why` used one pass per type). */
+  ofTypesAfter(eventTypes: string[], afterId: number): LedgerEvent[] {
+    if (!eventTypes.length) return [];
+    const marks = eventTypes.map(() => "?").join(", ");
+    return mapRows(this.db.prepare(`SELECT * FROM events WHERE id > ? AND event_type IN (${marks}) ORDER BY id ASC`).all(afterId, ...eventTypes) as Array<Record<string, unknown>>, this.key);
   }
 
   /**
@@ -889,6 +933,14 @@ export class Ledger {
    */
   noteStatusEvents(): LedgerEvent[] {
     return mapRows(this.db.prepare("SELECT * FROM events WHERE event_type = 'NoteGroupStatus' ORDER BY id ASC").all() as Array<Record<string, unknown>>, this.key);
+  }
+
+  /**
+   * `BriefRemoved` events written after `afterId`, oldest first (literal type: the partial index serves it, so the
+   * SessionStart briefing check does not walk the ledger).
+   */
+  briefRemovedAfter(afterId: number): LedgerEvent[] {
+    return mapRows(this.db.prepare("SELECT * FROM events WHERE id > ? AND event_type = 'BriefRemoved' ORDER BY id ASC").all(afterId) as Array<Record<string, unknown>>, this.key);
   }
 
   /** The newest event id, or 0 for an empty ledger. */
@@ -1011,6 +1063,67 @@ export class Ledger {
         counters: { ...base, callsThisSession: Math.max(base.callsThisSession, session), callsToday: Math.max(base.callsToday, today) },
         reservation: event.id,
       };
+    } catch (err) {
+      try { this.db.exec("ROLLBACK"); } catch { /* already closed */ }
+      throw err;
+    }
+  }
+
+  /**
+   * Decide and append in ONE write transaction, for a decision that needs more than a count: `allow` is handed a reader
+   * of this same connection (payloads opened through the usual decrypting path, so it works on a sealed ledger) and
+   * `event` is appended only when it returns `{ ok: true }`. Nothing another process writes can land between the read and
+   * the append. `allow` must be synchronous and must not write. Refused without writing when the newest event is more
+   * than `maxAheadMs` ahead of `now` (a clock set back would reopen a window that was already spent). Used by the model
+   * layer's money budget (src/models/budget.ts); this file knows nothing about models.
+   */
+  appendIf<W>(q: { event: EventInput; now?: Date; maxAheadMs?: number; allow: (read: { ofTypeSince: (eventType: string, sinceIso: string) => LedgerEvent[] }) => { ok: true } | { ok: false; why: W } }):
+    { ok: true; event: LedgerEvent } | { ok: false; why: W | "clock" } {
+    const now = q.now ?? new Date();
+    const payload = truncatePayload(q.event.payload);
+    const stored = this.sealForStorage(payload, q.event.sessionId);
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const last = this.db.prepare("SELECT MAX(ts) AS ts FROM events").get() as { ts: string | null } | undefined;
+      const ahead = last?.ts ? Date.parse(last.ts) - now.getTime() : 0;
+      if (q.maxAheadMs !== undefined && ahead > q.maxAheadMs) { this.db.exec("ROLLBACK"); return { ok: false, why: "clock" }; }
+      const verdict = q.allow({
+        ofTypeSince: (eventType, sinceIso) => mapRows(this.db.prepare("SELECT * FROM events WHERE event_type = ? AND ts >= ? ORDER BY id ASC").all(eventType, sinceIso) as Array<Record<string, unknown>>, this.key),
+      });
+      if (!verdict.ok) { this.db.exec("ROLLBACK"); return { ok: false, why: verdict.why }; }
+      const event = this.insertLocked(q.event, { ts: now.toISOString(), payload, payloadBytes: payloadSize(q.event.payload), stored });
+      this.db.exec("COMMIT");
+      return { ok: true, event };
+    } catch (err) {
+      try { this.db.exec("ROLLBACK"); } catch { /* already closed */ }
+      throw err;
+    }
+  }
+
+  /**
+   * Count and append in ONE write transaction (the `reserveCall` pattern, generic): `event` is appended only while
+   * (events of type `count` − events of type `release`) in [since, until) is below `cap`. Two processes racing for the
+   * last slot cannot both get it. Counting is by event type and time only, so it works on a sealed ledger too.
+   * Refused without writing when the cap is reached, or when the newest event is more than `maxAheadMs` ahead of `now`
+   * (a clock set back would reopen a window that was already spent). Used by the model layer's per-day call budget
+   * (src/models/budget.ts); this file knows nothing about models.
+   */
+  reserveUnder(q: { event: EventInput; count: string; release: string; since: string; until: string; cap: number; now?: Date; maxAheadMs?: number }):
+    { ok: true; event: LedgerEvent; used: number } | { ok: false; why: "cap" | "clock"; used: number } {
+    const now = q.now ?? new Date();
+    const payload = truncatePayload(q.event.payload);
+    const stored = this.sealForStorage(payload, q.event.sessionId);
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const n = (type: string): number => (this.db.prepare("SELECT COUNT(*) AS n FROM events WHERE event_type = ? AND ts >= ? AND ts < ?").get(type, q.since, q.until) as { n: number }).n;
+      const used = Math.max(0, n(q.count) - n(q.release));
+      const last = this.db.prepare("SELECT MAX(ts) AS ts FROM events").get() as { ts: string | null } | undefined;
+      const ahead = last?.ts ? Date.parse(last.ts) - now.getTime() : 0;
+      const why = q.maxAheadMs !== undefined && ahead > q.maxAheadMs ? "clock" as const : !(used < q.cap) ? "cap" as const : null;
+      if (why) { this.db.exec("ROLLBACK"); return { ok: false, why, used }; }
+      const event = this.insertLocked(q.event, { ts: now.toISOString(), payload, payloadBytes: payloadSize(q.event.payload), stored });
+      this.db.exec("COMMIT");
+      return { ok: true, event, used: used + 1 };
     } catch (err) {
       try { this.db.exec("ROLLBACK"); } catch { /* already closed */ }
       throw err;

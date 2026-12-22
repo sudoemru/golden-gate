@@ -17,17 +17,22 @@
 
 import { randomBytes } from "node:crypto";
 import type { Approval, Approver } from "./approver.ts";
-import { approvalSecret, commandHash, newLinkToken, signCallback, verifyCallback } from "./approval-sign.ts";
+import { approvalSecret, commandHash, newLinkToken, signBlanket, signCallback, signRun, verifyCallback } from "./approval-sign.ts";
 import { CONFLICT_FIX, classifyGetUpdates, recordTelegramHealth } from "./approval-health.ts";
 import { opengateHome } from "./ledger.ts";
 import { redact } from "./redact.ts";
 import { secretRef, type VaultDeps } from "./vault.ts";
 import { Ledger } from "./ledger.ts";
+import { approvalDuties } from "./duties.ts";
 import { pollAnswer } from "./approver-smtp.ts";
 import { findLive } from "./approval-state.ts";
 import { join } from "node:path";
 import type { ApprovalChannel, ChannelHandle } from "./approval-channels.ts";
 import { bridgeLive } from "./bridge-core.ts";
+import { blanketFromRequest, blanketSpanMs, grantFromRequest, spanLabelTr, standingLinesTr, standingRecord } from "./standing.ts";
+import { blanketTap } from "./blanket-telegram.ts";
+import { parseStandingSpan, standingSpanText } from "./approval-ttl.ts";
+import { loadPolicy } from "./policy.ts";
 
 export type TelegramEnv = {
   token?: string | undefined;
@@ -105,14 +110,14 @@ type Update = {
     id: string;
     data?: string;
     from?: { id?: number; first_name?: string; username?: string };
-    message?: { chat?: { id?: number | string } };
+    message?: { chat?: { id?: number | string }; message_id?: number };
   };
 };
 
 type ApprovalQuestion = Parameters<Approver["ask"]>[0];
 
 export function approvalText(q: ApprovalQuestion): string {
-  return redact(`${q.toolName}: ${q.summary}\n${q.reason}${q.risk ? `\nJudge: ${q.risk} (advisory)` : ""}\n\nApprove this call?`);
+  return redact(`${q.toolName}: ${q.summary}\n${q.reason}${q.risk ? `\nJudge: ${q.risk} (advisory)` : ""}${standingLinesTr(q.standing)}\n\nApprove this call?`);
 }
 
 /** Who may press: with `users` set, only those Telegram user ids; otherwise anyone in the (already matched) chat. */
@@ -135,18 +140,28 @@ export function surfaceOf(via: string): string { return via === "web" ? "web" : 
 const WHERE: Record<string, string> = { web: "on the approval page", cli: "in the terminal", panel: "in the panel", telegram: "in the chat" };
 
 export type Posted = { nonce: string; expiresAt: number; cmdHash: string };
+export const RUN_BUTTON = "Onayla ve çalıştır";
+export const REASK_BUTTON = "Yeniden iste";
 
 /**
  * The keyboard of one approval message. Signed callback buttons exist only
  * when something will actually read them (`callbacks`); a URL button needs
  * nobody to poll Telegram at all, which is why it survives a 409 conflict.
  */
-export function approvalKeyboard(secret: Buffer, rec: Posted, opts: { callbacks: boolean; linkUrl?: string | undefined }): { inline_keyboard: Array<Array<Record<string, string>>> } {
+export function approvalKeyboard(secret: Buffer, rec: Posted, opts: { callbacks: boolean; linkUrl?: string | undefined; /** Standing approvals on offer ("1d", "7d"): the keyboard becomes Bir kez · 1 gün · 7 gün · Reddet. */ spans?: readonly string[] | undefined; /** The blanket's length ("7d"): a fifth button "Genel 7 gün" on its own row, opening a confirmation (blanket-telegram.ts). */ blanket?: string | undefined; /** "Onayla ve çalıştır" (phone-run.ts): approve AND run the sealed shell command once. Only when the exact call is sealed and a chat loop reads the press. */ run?: boolean | undefined }): { inline_keyboard: Array<Array<Record<string, string>>> } {
   const rows: Array<Array<Record<string, string>>> = [];
-  if (opts.callbacks) rows.push([
+  const spans = (opts.spans ?? []).filter((x): x is "1d" | "7d" => x === "1d" || x === "7d");
+  if (opts.callbacks && (spans.length || opts.blanket)) rows.push([
+    { text: "Bir kez", callback_data: signCallback(secret, rec, "approve") },
+    ...spans.map((sp) => ({ text: spanLabelTr(sp), callback_data: signCallback(secret, rec, "approve", sp) })),
+    { text: "Reddet", callback_data: signCallback(secret, rec, "deny") },
+  ]);
+  else if (opts.callbacks) rows.push([
     { text: "Approve", callback_data: signCallback(secret, rec, "approve") },
     { text: "Deny", callback_data: signCallback(secret, rec, "deny") },
   ]);
+  if (opts.callbacks && opts.run) rows.push([{ text: RUN_BUTTON, callback_data: signRun(secret, rec) }]);
+  if (opts.callbacks && opts.blanket) rows.push([{ text: `Genel ${spanLabelTr(opts.blanket)}`, callback_data: signBlanket(secret, rec, "arm") }]);
   if (opts.linkUrl) rows.push([{ text: "Open to approve", url: opts.linkUrl }]);
   return { inline_keyboard: rows };
 }
@@ -178,8 +193,8 @@ export function makeApi(env: TelegramEnv, f: (url: string, init?: RequestInit) =
 }
 
 /** Send one approval message; returns its message id. */
-export async function sendApprovalMessage(api: Api, a: { chat: string; text: string; rec: Posted; secret: Buffer; callbacks: boolean; linkUrl?: string | undefined }): Promise<number | undefined> {
-  const kb = approvalKeyboard(a.secret, a.rec, { callbacks: a.callbacks, linkUrl: a.linkUrl });
+export async function sendApprovalMessage(api: Api, a: { chat: string; text: string; rec: Posted; secret: Buffer; callbacks: boolean; linkUrl?: string | undefined; spans?: readonly string[] | undefined; blanket?: string | undefined; run?: boolean | undefined }): Promise<number | undefined> {
+  const kb = approvalKeyboard(a.secret, a.rec, { callbacks: a.callbacks, linkUrl: a.linkUrl, spans: a.spans, blanket: a.blanket, run: a.run });
   const r = await api<{ message_id?: number }>("sendMessage", { chat_id: a.chat, text: a.text, ...(kb.inline_keyboard.length ? { reply_markup: kb } : {}) });
   return r?.message_id;
 }
@@ -187,11 +202,11 @@ export async function sendApprovalMessage(api: Api, a: { chat: string; text: str
 export const STATUS_LINE: Record<string, string> = { approve: "✅ Approved", deny: "⛔ Denied", expired: "⏱ Expired — silence is a deny", superseded: "↪ Superseded — the agent asked again; answer the newer message", error: "⚠ Could not read the answer — denied" };
 
 /** Replace the buttons with the outcome. Best effort and bounded: it never delays the gate by more than a second. */
-export async function closeMessage(api: Api, chat: string, messageId: number | undefined, text: string, status: keyof typeof STATUS_LINE, via?: string): Promise<void> {
+export async function closeMessage(api: Api, chat: string, messageId: number | undefined, text: string, status: keyof typeof STATUS_LINE, via?: string, /** Signed "Yeniden iste" data (approval-reask.ts): an EXPIRED deferred request keeps this one button. It approves nothing. */ reask?: string | null): Promise<void> {
   if (messageId === undefined) return;
-  const line = `${STATUS_LINE[status]}${via ? ` (${via})` : ""}`;
+  const line = `${STATUS_LINE[status]}${via ? ` (${via})` : ""}${reask ? `\n"${REASK_BUTTON}": aynı çağrıyı yeniden sorar (hiçbir şeyi onaylamaz; 1 saat içinde, bir kez)` : ""}`;
   await Promise.race([
-    api("editMessageText", { chat_id: chat, message_id: messageId, text: `${text.replace(/\n\nApprove this call\?$/, "")}\n\n${line}`, reply_markup: { inline_keyboard: [] } }).catch(() => {}),
+    api("editMessageText", { chat_id: chat, message_id: messageId, text: `${text.replace(/\n\nApprove this call\?$/, "")}\n\n${line}`, reply_markup: { inline_keyboard: reask ? [[{ text: REASK_BUTTON, callback_data: reask }]] : [] } }).catch(() => {}),
     new Promise((r) => setTimeout(r, 1000)),
   ]);
 }
@@ -221,7 +236,7 @@ export function telegramApprover(env: TelegramEnv, deps: TelegramDeps = {}): App
       const dbPath = deps.dbPath ?? join(home, "ledger.db");
       const record = (ledger: Ledger, linkHash?: string): number => ledger.append({
         agent: "opengate", sessionId: "telegram-approval", eventType: "ApprovalRequested",
-        payload: { via: "telegram", nonce, expiresAt: until, toolName: q.toolName, summary, reason: redact(q.reason).slice(0, 300), cmdHash: rec.cmdHash, ...(linkHash ? { linkHash } : {}), ...(chats.length > 1 || extra.length ? { channels: [...chats.map((c) => `telegram:${c.label}`), ...extra.map((c) => c.id)] } : {}) },
+        payload: { via: "telegram", nonce, expiresAt: until, toolName: q.toolName, summary, reason: redact(q.reason).slice(0, 300), cmdHash: rec.cmdHash, ...(q.standing ? { standing: standingRecord(q.standing) } : {}), ...(linkHash ? { linkHash } : {}), ...(chats.length > 1 || extra.length ? { channels: [...chats.map((c) => `telegram:${c.label}`), ...extra.map((c) => c.id)] } : {}) },
       }).id;
       const note = (ledger: Ledger | null, eventType: string, payload: Record<string, unknown>): void => {
         try { ledger?.append({ agent: "opengate", sessionId: "telegram-approval", eventType, payload: { nonce, ...payload } }); } catch { /* a receipt that cannot be written never changes the decision */ }
@@ -232,7 +247,7 @@ export function telegramApprover(env: TelegramEnv, deps: TelegramDeps = {}): App
         const linkUrl = link && deps.publicUrl ? `${deps.publicUrl.replace(/\/+$/, "")}/a/${link.token}` : undefined;
         for (const c of chats) {
           try {
-            const messageId = await sendApprovalMessage(api, { chat: c.id, text, rec, secret, callbacks, linkUrl });
+            const messageId = await sendApprovalMessage(api, { chat: c.id, text, rec, secret, callbacks, linkUrl, spans: q.standing?.spans, blanket: q.standing?.blanket });
             sent.push({ chat: c.id, label: c.label, messageId });
             // Only the ledger handoff records the message: the chat loop closes it later. Direct mode closes its own.
             if (messageId !== undefined && ledger && handoff) note(ledger, "ApprovalNotified", { chat: c.id, messageId, text: text.slice(0, 900) });
@@ -318,8 +333,14 @@ export function telegramApprover(env: TelegramEnv, deps: TelegramDeps = {}): App
             const from = chats.find((c) => c.id === String(cq.message?.chat?.id));
             if (!from) continue;
             if (!fromAllowed(env.users, cq.from?.id)) continue;
-            const v = verifyCallback(String(cq.data ?? ""), secret, (n) => (n === nonce ? { nonce, cmdHash: rec.cmdHash, expiresAt: until, toolName: q.toolName, summary } : null));
+            const v = verifyCallback(String(cq.data ?? ""), secret, (n) => (n === nonce ? { nonce, cmdHash: rec.cmdHash, expiresAt: until, toolName: q.toolName, summary } : null), Date.now(), { blanket: true });
             if (!v.ok) continue;
+            // "Genel": the first tap (and "Vazgeç") decide nothing; only the confirm tap approves and makes the blanket.
+            if ((v.blanket === "arm" || v.blanket === "cancel") && ledger) {
+              await blanketTap({ step: v.blanket, api, ledger, secret, rec: { nonce, cmdHash: rec.cmdHash, expiresAt: until }, policy: loadPolicy({ home }), chat: from.id, messageId: cq.message?.message_id, cqId: cq.id });
+              continue;
+            }
+            if (v.blanket && !ledger) continue; // no ledger, no way to make or verify a blanket: the buttons do nothing
             // First answer wins: if another surface got in first, that answer stands.
             if (ledger && !findLive(ledger, nonce)) {
               const other = await pollAnswer(ledger, nonce, Date.now(), 0, requestId);
@@ -331,10 +352,20 @@ export function telegramApprover(env: TelegramEnv, deps: TelegramDeps = {}): App
               }
             }
             const yes = v.decision === "approve";
-            void api("answerCallbackQuery", { callback_query_id: cq.id, text: yes ? "Approved" : "Denied" }).catch(() => {});
             const who = cq.from?.first_name ?? cq.from?.username ?? String(cq.from?.id ?? "someone");
-            if (ledger) ledger.append({ agent: "opengate", sessionId: "telegram-approval", eventType: "ApprovalDecision", payload: { nonce, decision: v.decision, via: "telegram", chat: from.label, ...(cq.from?.id !== undefined ? { from: cq.from.id } : {}) } });
-            await closeAll(sent, handles, v.decision, `${who}${chats.length > 1 ? `, ${from.label} chat` : ""}`);
+            if (ledger) ledger.append({ agent: "opengate", sessionId: "telegram-approval", eventType: "ApprovalDecision", payload: { nonce, decision: v.decision, via: "telegram", chat: from.label, ...(v.span ? { for: v.span } : {}), ...(v.blanket === "confirm" ? { for: standingSpanText(blanketSpanMs(loadPolicy({ home }))), blanket: true } : {}), ...(cq.from?.id !== undefined ? { from: cq.from.id } : {}), ...approvalDuties(ledger, nonce, `telegram:${from.label}`) } });
+            // A "1 gün" / "7 gün" press: the grant is made from the fingerprint this ask recorded; a refusal (policy off / over the cap) leaves the one-time approval.
+            let grantNote = "";
+            if (v.blanket === "confirm" && ledger) {
+              const g = blanketFromRequest(ledger, nonce, { via: "telegram", policy: loadPolicy({ home }) });
+              grantNote = g.ok ? ` · genel ${spanLabelTr(standingSpanText(g.grant.spanMs))}` : " · bir kez (genel onay verilmedi)";
+            }
+            if (v.span && yes && ledger) {
+              const g = grantFromRequest(ledger, nonce, parseStandingSpan(v.span) ?? 0, { via: "telegram", policy: loadPolicy({ home }) });
+              grantNote = g.ok ? ` · ${spanLabelTr(v.span)}` : " · bir kez (kalıcı onay verilmedi)";
+            }
+            void api("answerCallbackQuery", { callback_query_id: cq.id, text: yes ? `Approved${grantNote}` : "Denied" }).catch(() => {});
+            await closeAll(sent, handles, v.decision, `${who}${chats.length > 1 ? `, ${from.label} chat` : ""}${grantNote}`);
             return { approved: yes, via: "telegram", detail: `${yes ? "approved" : "denied"} by ${who}${chats.length > 1 ? ` (${from.label} chat)` : ""}` };
           }
           await new Promise((r) => setTimeout(r, poll));

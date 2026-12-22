@@ -327,14 +327,19 @@ export const PANEL_JS = `
   views.team = function () {
     api("/api/team").then(function (d) {
       app.textContent = ""; add(app, el("h1", "", "Team"));
-      var h = d.hub;
-      if (h && h.team) {
+      function hubBlock(title, h) {
+        if (title) add(app, el("h2", "", "Hub · " + title));
+        if (!h || !h.team) { add(app, el("div", "empty", title ? "Not synced yet: opengate team hub sync --hub-name " + title : "No team hub on this machine (opengate team hub create).")); return; }
         add(app, el("div", "banner", "Team " + h.team.id + " · owner " + h.team.owner + " · hub " + h.team.hub + " · you are " + h.me.name + " (" + h.me.role + ")"));
         add(app, el("h2", "", "Members (from the hub's last sync)"));
         add(app, table(["name", "device", "role", "last seen", "policy v", "events 7d"], (h.members || []).map(function (m) { return [m.name + (m.me ? " (you)" : ""), m.device, pill(m.role), m.lastSeen || "", m.policyVersion, m.events7d === null ? "" : m.events7d]; })));
-        if (h.pending && h.pending.length) { add(app, el("h2", "", "Team asks waiting")); add(app, table(["from", "tool", "needs", "have", "command"], h.pending.map(function (p) { return [p.requester, p.toolName, p.needed, p.have, p.summary]; }))); }
+        add(app, el("h2", "", "Team asks waiting" + (h.pending && h.pending.length ? "" : ": none")));
+        if (h.pending && h.pending.length) add(app, table(["from", "tool", "needs", "have", "command"], h.pending.map(function (p) { return [p.requester, p.toolName, p.needed, p.have, p.summary]; })));
         if (h.approvals) add(app, el("div", "dim", "Approvals so far: " + h.approvals.approved + " approved, " + h.approvals.denied + " denied, " + h.approvals.expired + " expired"));
-      } else add(app, el("div", "empty", "No team hub on this machine (opengate team hub create)."));
+      }
+      var named = d.hubs || [];
+      hubBlock(named.length ? "default" : "", d.hub);
+      named.forEach(function (x) { hubBlock(x.name, x.hub); });
       var l = d.local;
       if (l && l.members && l.members.length) { add(app, el("h2", "", "Signed-bundle roster")); add(app, table(["name", "roles", "fingerprint"], l.members.map(function (m) { return [m.name + (m.me ? " (you)" : ""), m.roles.join(", "), m.fingerprint]; }))); }
     }).catch(fail);

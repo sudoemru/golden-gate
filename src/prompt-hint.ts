@@ -28,8 +28,8 @@
  */
 import { readFileSync } from "node:fs";
 import type { LedgerEvent } from "./ledger.ts";
-import type { MemoryStore } from "./memory.ts";
-import { isStale, provenanceOf, writeTimeline } from "./provenance.ts";
+import type { Memory, MemoryStore } from "./memory.ts";
+import { isStale, provenanceOf, writeTimeline, type Write } from "./provenance.ts";
 import { estTokens, termHits, words } from "./recall.ts";
 import { redact } from "./redact.ts";
 
@@ -166,19 +166,42 @@ export const HINT_FACTS_TOKENS = 260;
 export type HintFact = { id: number; content: string; sources: number[]; score: number };
 export type HintFacts = { text: string; facts: HintFact[]; matched: number; terms: string[]; tokens: number };
 
+/** K11: the prompt hook's hint has a hard time budget; past it the hint is dropped, never late. */
+export const HINT_BUDGET_MS = 800;
+export class HintBudgetExceeded extends Error {
+  readonly stage: string;
+  constructor(stage: string) { super(`hint budget exceeded at ${stage}`); this.name = "HintBudgetExceeded"; this.stage = stage; }
+}
+/** How many facts are scanned between two looks at the clock. */
+const BUDGET_STRIDE = 256;
+
+/** Reads only what staleness needs (the pattern of tasks.ts): the candidates' own receipts, and the writes since the oldest of them. */
+export type StalenessSource = { getMany(ids: number[]): LedgerEvent[]; writeTargetsSince(ts: string): Write[] };
+
 export function promptFacts(
   store: MemoryStore, prompt: string,
-  opts: HintOptions & { events?: LedgerEvent[]; cwd?: string } = {},
+  opts: HintOptions & {
+    events?: LedgerEvent[]; cwd?: string;
+    /** Instead of `events` (every write and every cited receipt, read up front): look staleness up for the candidates only. */
+    staleness?: StalenessSource;
+    /** True once the caller's time is up. Checked between stages and every 256 facts; throws HintBudgetExceeded. */
+    expired?: () => boolean;
+  } = {},
 ): HintFacts | null {
   if (MACHINE_PROMPT.test(prompt)) return null;
   const terms = [...new Set(words(focusText(prompt)))];
   if (terms.length < HINT_MIN_TERMS) return null;
-  const all = store.current(opts.scope).map((m) => ({ m, hay: words(m.content) }));
+  const check = (stage: string): void => { if (opts.expired?.()) throw new HintBudgetExceeded(stage); };
+  check("start");
+  const current = store.current(opts.scope);
+  check("facts read");
+  const all = current.map((m, i) => { if (i % BUDGET_STRIDE === BUDGET_STRIDE - 1) check("tokenising"); return { m, hay: words(m.content) }; });
   if (!all.length) return null;
   const maxDf = Math.max(HINT_MAX_DF_FLOOR, Math.floor(all.length * HINT_MAX_SHARE));
   const df = new Map<string, number>();
   for (const t of terms) {
     if (t.length < HINT_TERM_MIN_LEN) continue;
+    check("term frequency");
     const n = all.filter((f) => termHits(t, f.hay)).length;
     if (n > 0 && n <= maxDf) df.set(t, n);
   }
@@ -194,16 +217,29 @@ export function promptFacts(
     return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
   };
 
-  const ranked = all
-    .map(({ m, hay }) => {
+  const matched = all
+    .map(({ m, hay }, i) => {
+      if (i % BUDGET_STRIDE === BUDGET_STRIDE - 1) check("ranking");
       const shared = specific.filter((t) => termHits(t, hay));
       // A term in 1 fact says far more than a term in 17: weight by rarity.
       const score = shared.reduce((sum, t) => sum + 1 / df.get(t)!, 0);
       return { m, shared, score };
     })
     .filter((x) => x.shared.length >= HINT_MIN_HITS)
-    .filter((x) => x.shared.length >= HINT_FACTS_MIN_PLAIN || x.shared.some((t) => isName(t) && df.get(t)! <= nameMaxDf))
-    .filter((x) => !(byId && writes && isStale(provenanceOf(x.m.sourceEventIds, byId), writes)))
+    .filter((x) => x.shared.length >= HINT_FACTS_MIN_PLAIN || x.shared.some((t) => isName(t) && df.get(t)! <= nameMaxDf));
+  // Staleness for the candidates only: their receipts, and the writes since the oldest point any of them was current as of
+  // (a write before that can make none of them stale). Same verdicts as reading every write ever; a fraction of the rows.
+  let staleOf: (m: Memory) => boolean = (m) => Boolean(byId && writes && isStale(provenanceOf(m.sourceEventIds, byId), writes));
+  if (opts.staleness && !opts.events && matched.length) {
+    check("staleness");
+    const own = new Map(opts.staleness.getMany(matched.flatMap((x) => x.m.sourceEventIds)).map((e) => [e.id, e]));
+    const prov = new Map(matched.map((x) => [x.m.id, provenanceOf(x.m.sourceEventIds, own)]));
+    const withFiles = [...prov.values()].filter((p) => p.targets.size > 0);
+    const since = withFiles.length ? opts.staleness.writeTargetsSince(withFiles.reduce((min, p) => (p.asOf.ts < min ? p.asOf.ts : min), withFiles[0]!.asOf.ts)) : [];
+    staleOf = (m) => isStale(prov.get(m.id)!, since);
+  }
+  const ranked = matched
+    .filter((x) => !staleOf(x.m))
     .sort((a, b) => b.score - a.score || Number(sameProject(b.m.scope)) - Number(sameProject(a.m.scope)) || b.m.confidence - a.m.confidence || b.m.id - a.m.id);
   if (!ranked.length) return null;
 
