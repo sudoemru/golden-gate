@@ -87,6 +87,7 @@ const GOVERNANCE_VERBS: Record<string, string[]> = {
     "team hub map /work/p --hub-name himex",
   ],
   "the kill switch": ["halt", "halt --reason \"runaway\" --for 1h", "resume"],
+  "the engagement scope (what offensive tools may be aimed at)": ["scope set --target 10.0.0.0/24", "scope clear", "scope  set --target a.example.com --for 8h"],
   "lifting the incident mode": ["mode normal", "mode  normal", "mode normal --reason \"false alarm\""],
   "promotion of instructions the agent will load": ["forge accept 3"],
   // The recorder is the approval channel of the in-session path: a UserPromptSubmit it records
@@ -154,6 +155,8 @@ test("built-in: ordinary agent use of Golden Gate stays free (an ask in auto mod
     "opengate path",
     "opengate verify",
     "opengate --version",
+    "opengate scope show",
+    "opengate scope show --json",
     "opengate help",
     // leaving receipts
     'opengate note friction "the gate asked twice for one command" --area gate',

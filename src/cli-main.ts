@@ -63,7 +63,9 @@ import { applyPack, listPacks, packsDir, readPackSource, removePack } from "./po
 import { KINDS, NoteStore, closeoutDecision, closeoutHeadless, isKind, decisionContent } from "./notes.ts";
 import { NOTE_STATUSES, isNoteStatus, renderNoteProposal, type NoteStatus } from "./note-groups.ts";
 import { actorFromEnv, agentRefusal, hasAgentEnv } from "./actor.ts";
+import { readScope } from "./engagement.ts";
 import { activeHalt, clearHalt, haltLine, readHalt, setHalt } from "./halt.ts";
+import { killLine, killSessionTrees, type KillReport } from "./proc-tree.ts";
 import { currentMode, modeLine } from "./mode.ts";
 import { loopConfig, loopDoctorLine, loopSummary } from "./loop-guard.ts";
 import { FRAMEWORKS as COMPLIANCE_FRAMEWORKS, buildPack, parseBound, verifyPack, writePack, type Framework as ComplianceFramework } from "./compliance.ts";
@@ -2310,7 +2312,7 @@ async function cmdPermission(): Promise<void> {
  * only the operator's terminal stops or restarts the agents. With sync configured the state is published as a
  * signed record to the other devices (sync-layers.ts).
  */
-function cmdHalt(): void {
+async function cmdHalt(): Promise<void> {
   const home = opengateHome();
   if (argv[1] === "status") {
     const line = haltLine(activeHalt(home));
@@ -2322,14 +2324,20 @@ function cmdHalt(): void {
   const forMs = forRaw ? parseDuration(forRaw) : null;
   if (forRaw && !forMs) { console.error("--for takes a duration like 45m or 2h"); process.exitCode = 2; return; }
   const state = setHalt(home, { reason: flag("reason") ?? null, forMs, by: actorFromEnv() });
+  // New calls are denied from here on; now stop what is already running under the governed sessions (proc-tree.ts). Fail-soft: the stop holds either way.
+  const keepProcesses = has("keep-processes");
+  let stopped: KillReport | null = null;
+  if (!keepProcesses) { try { stopped = await killSessionTrees(home); } catch { /* in force already; a failed kill is reported as none stopped */ } }
   const ledger = new Ledger();
   try {
-    ledger.append({ agent: "opengate", sessionId: sessionFromEnv() ?? "manual", eventType: "HaltSet", cwd: process.cwd(), payload: { id: state.id, until: state.until, reason: state.reason, by: state.by } });
+    ledger.append({ agent: "opengate", sessionId: sessionFromEnv() ?? "manual", eventType: "HaltSet", cwd: process.cwd(), payload: { id: state.id, until: state.until, reason: state.reason, by: state.by, ...(stopped ? { stopped: stopped.killed.slice(0, 50), sessions: stopped.harnesses.length, survivors: stopped.survivors.slice(0, 50) } : { stopped: "skipped" }) } });
     // Incident mode ends "Her şeye onay" for good (standing.ts): it does not come back at `resume`.
     endTrustAll(ledger, loadPolicy(), { by: "cli", why: INCIDENT_WHY });
   } catch { /* the halt is in force; a failed receipt must not undo it */ } finally { ledger.close(); }
   if (syncConfigured(home)) requestPush(home);
   console.log(`HALTED${state.until ? ` until ${state.until}` : ""}: every tool call except reading this project's files is denied ("halted by operator")${syncConfigured(home) ? "; other devices follow at their next sync" : ""}. Lift it with \`opengate resume\` in your own terminal.`);
+  console.log(stopped ? killLine(stopped) : "Running processes were left alone (--keep-processes).");
+  if (stopped?.survivors.length) console.log(`Still running after SIGKILL: ${stopped.survivors.slice(0, 10).join(", ")} (not ours to stop, or in an uninterruptible state).`);
 }
 
 function cmdResume(): void {
@@ -4056,6 +4064,7 @@ async function doctorChecks(opts: { offline?: boolean } = {}): Promise<Check[]> 
     anchorMaxAgeDays: anchorMaxAgeDays(),
     anchorFreshness: anchorFreshnessOrNull(),
     halt: activeHalt(opengateHome()),
+    scope: readScope(opengateHome()),
     // Incident mode (mode.ts). Only an existing ledger is opened: doctor must not create the file it checks.
     incident: (() => { if (!existsSync(defaultDbPath())) return null; try { const l = new Ledger(); try { return modeLine(currentMode(l)); } finally { l.close(); } } catch { return null; } })(),
     // Loop guard (loop-guard.ts), shadow: its thresholds and what it recorded in 7 days. The home policy file decides its settings.
@@ -6851,7 +6860,8 @@ Usage:
   opengate approve-web serve|url|totp|status             phone approval page: one-time links, optional TOTP (docs/telefon-onayi.md)
   opengate telegram check                                is another process polling this bot token (409 conflict)?
   opengate record off|on|status                          keep this project's content out of the ledger; the gate is unaffected
-  opengate halt [--reason "…"] [--for 1h] | halt status | resume   kill switch: deny every tool call but reading the project (operator only; follows to synced devices)
+  opengate halt [--reason "…"] [--for 1h] [--keep-processes] | halt status | resume   kill switch: deny every tool call but reading the project, and stop the child processes the governed sessions started (operator only; the halt follows to synced devices, the process stop is local)
+  opengate scope set --target <host|ip|cidr|*.domain>… [--for 8h|--until <ISO>] [--outside ask|deny] [--network] [--hours HH:MM-HH:MM] [--note …] | scope show [--json] | scope clear   the engagement scope (scope.json): what offensive tools may be aimed at (set/clear: operator only)
   opengate pace [--json] | set <claude|codex> --used <n> --resets "tue 03:00" | record | env | args <tool> | apply | revert   limit-aware pacing (off by default): spread what is left of a plan's weekly limit until it resets; recommends, and when on sets, the effort for new sessions (docs/pace.md)
   opengate lease grant --level <1|2|3> --for <30m|6h|1d> [--agent <name>] [--note ...] [--max-ok]|status|revoke [id]  a time-boxed standing approval: while it lasts the built-in asks that level covers are allowed (1 routine · 2 risky-but-recoverable · 3 the rest, never the gate's own governance). Max 24h (7d with --max-ok). The agent's own grant asks the operator.
   opengate away on [--for 2h]|off|status                 while away, Claude Code's permission dialogs go to Telegram; silence keeps the dialog
@@ -7115,7 +7125,8 @@ switch (wantsHelp ? "help" : cmd) {
   case "approve-web": await cmdApproveWeb(); break;
   case "record": cmdRecord(); break;
   case "away": cmdAway(); break;
-  case "halt": cmdHalt(); break;
+  case "halt": await cmdHalt(); break;
+  case "scope": process.exitCode = (await import("./scope-cmd.ts")).cmdScope(argv.slice(1), { home: opengateHome(), actor: actorFromEnv(), session: sessionFromEnv(), cwd: process.cwd() }); break;
   case "gated": { const rc = await (await import("./gated-cmd.ts")).cmdGated(argv.slice(1)); if (rc >= 0) process.exitCode = rc; break; }
   case "resume": cmdResume(); break;
   case "setup": await withPolicyReceipts(() => cmdSetup()); break;

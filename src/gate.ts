@@ -23,7 +23,7 @@ import { decide, decideLayered, builtinIndex, fileReader, matchingRateRules, nor
 import { matchApproverScope, noApprover, scopedApprover, type Approver, type ScopedApproverBuilders } from "./approver.ts";
 import { approvalSummary } from "./approval-text.ts";
 import { haltDenial, type ActiveHalt } from "./halt.ts";
-import { judgeScope, type ScopeRead, type ScopeReceipt } from "./engagement.ts";
+import { isMcpTool, judgeMcpScope, judgeScope, type ScopeRead, type ScopeReceipt } from "./engagement.ts";
 import { GuardFailure, GuardTimeout, type DecideGuard, type GuardResult } from "./decide-guard.ts";
 import { workflowLink } from "./hook.ts";
 import { agentIdentity, agentName, claimedAgent } from "./agents.ts";
@@ -642,6 +642,11 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
     const cmd = (input.toolInput as { command?: unknown } | null)?.command;
     if (typeof cmd === "string") {
       const sj = judgeScope(cmd, deps.scope, decidedAt.getTime());
+      scopeReceipts = sj.receipts;
+      if (sj.verdict && RANK[sj.verdict.action] > RANK[decision.action]) decision = { action: sj.verdict.action, rule: null, reason: `scope: ${sj.verdict.reason}` };
+    } else if (isMcpTool(input.toolName)) {
+      // An MCP tool call has no command line: an offensive scanner by name, or (with "network": true) a host in its arguments.
+      const sj = judgeMcpScope(input.toolName, input.toolInput, deps.scope, decidedAt.getTime());
       scopeReceipts = sj.receipts;
       if (sj.verdict && RANK[sj.verdict.action] > RANK[decision.action]) decision = { action: sj.verdict.action, rule: null, reason: `scope: ${sj.verdict.reason}` };
     }

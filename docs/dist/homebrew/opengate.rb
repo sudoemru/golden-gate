@@ -10,9 +10,9 @@
 # do not publish the tap yet. Do not put a token in a formula.
 class Opengate < Formula
   desc "Tamper-evident action ledger and approval gate for AI coding agents"
-  homepage "https://github.com/sudoemru/opengate"
-  url "https://github.com/sudoemru/opengate/releases/download/v0.9.0-beta.35/sudoemru-open-gate-0.9.0-beta.35.tgz"
-  version "0.9.0-beta.35"
+  homepage "https://github.com/sudoemru/golden-gate"
+  url "https://github.com/sudoemru/golden-gate/releases/download/v0.9.0-beta.36/sudoemru-open-gate-0.9.0-beta.36.tgz"
+  version "0.9.0-beta.36"
   sha256 "1b6ce4bfabb022b5b3fa045db2fe2b2b58e1957872c086fe0686230152667b83"
   license "MIT"
 

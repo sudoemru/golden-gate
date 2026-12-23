@@ -485,3 +485,15 @@ test("agent-run `opengate update` asks (governance); report-only forms stay free
     assert.notEqual(verdict(c).reason, "Changes the gate's own governance", c);
   }
 });
+
+test("update prints the stale Hermes plugin path line after a successful install, and stays quiet without one", async (t) => {
+  for (const line of ["Hermes plugin: its registered path (/x/open-gate/dist/cli.js) is stale; run `opengate init --harness hermes`.", null]) {
+    const g = await ghWorld(t, [{ v: "0.9.0-beta.3", pre: true }]);
+    const w = world(g.base);
+    w.d.installer = fakeInstaller().inst;
+    w.d.stalePlugin = () => line;
+    assert.equal(await runUpdate(["--yes", "--source", "github"], w.d), 0, w.log.err.join("\n"));
+    assert.equal(w.log.out.some((l) => /Hermes plugin: its registered path/.test(l)), line !== null);
+    rmTree(w.dir);
+  }
+});

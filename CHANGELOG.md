@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0-beta.36 — Hermes plugin finds the CLI at runtime, scope CLI + MCP scope, kill switch stops process trees, model-keys path guard (2026-12-23)
+
+- **Hermes plugin resolves the CLI at runtime (#118).** The plugin no longer bakes in a package path that dies with the package rename: registered path → `PATH` realpath → known installs of both package names. `doctor` flags a stale plugin path and `update` prints it. **A plugin installed before this release keeps its old template until it is reinstalled.** `verify-harness` and the contract test follow the runtime-resolving plugin.
+- **Engagement scope CLI (#119).** `opengate scope set|show|clear` (+ a `doctor` line, a governance verb, receipts). Set and clear are operator-only.
+- **Engagement scope for MCP tool calls (#120).** Offensive scanners are recognised by tool name; host checks apply with `network: true` (`judgeMcpScope`).
+- **Kill switch stops process trees (#121).** The switch stops the child process trees of governed sessions (the hook records the harness pid; `--keep-processes` opts out). The state still follows synced devices; the process stop is local.
+- **Path guard (#122).** Writes to `~/.opengate/model-keys/` (`master.key`, `*.sealed`, `index.json`) ask, the same class as `models.json`.
+- **Test fixes (#123).** `dist-templates` expects the public mirror URL (`sudoemru/golden-gate`, #117). The `BUDGET RACE` flake (#379) was a real race: the ledger set `busy_timeout` after switching to WAL, so concurrent opens failed with "database is locked" and `ask` refused with `ledger`; `busy_timeout` is now set first (reproduced 1 of 4 under CPU load, 0 of 8 after).
+
 ## 0.9.0-beta.35 — Phase 0 approval loop and gate latency, model layer, F1/F2 operator tools, scope, immunity (2026-12-22)
 
 - **One integration release.** 51 open pull requests (#66–#116) were merged on top of beta.34 in one integration branch (`emru/integration-1222`); the entries below are the pull requests' own notes, one section each, with duplicates from stacked branches folded together. Everything marked *off by default*, *shadow* or *opt-in* is inert until the operator turns it on.

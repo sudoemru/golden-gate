@@ -30,6 +30,7 @@ import { harnessByName, type Harness } from "./adapters.ts";
 import { hermesConfigPathFor, hermesEnabledAt } from "./hermes-config.ts";
 import { defaultDbPath } from "./ledger.ts";
 import { redact } from "./redact.ts";
+import { resolveHermesBin } from "./hermes-bin.ts";
 
 export const VERIFIABLE = ["claude-code", "codex", "hermes"] as const;
 export type Verifiable = (typeof VERIFIABLE)[number];
@@ -320,9 +321,11 @@ function registrationHermes(h: Harness, home: string, exists: (p: string) => boo
     const lit = /^_BIN = (".*")$/m.exec(module)?.[1];
     if (lit) bin = JSON.parse(lit) as string;
   } catch { /* judged below */ }
-  const callsGate = /\[_BIN, "gate", "--harness", "hermes"\]/.test(module);
+  const callsGate = /\[(?:_BIN|_resolve_bin\(\)), "gate", "--harness", "hermes"\]/.test(module);
   const registered = /register_hook\(\s*["']pre_tool_call["']/.test(module) && /^\s*-\s*pre_tool_call\s*$/m.test(manifest);
-  const gate = bin && callsGate && registered ? [bin, "gate", "--harness", "hermes"] : null;
+  // A plugin that re-resolves its CLI at call time (`_resolve_bin`) runs what resolves now, not what it registered: verify that one.
+  const effective = bin && module.includes("def _resolve_bin(") ? resolveHermesBin(bin) ?? bin : bin;
+  const gate = effective && callsGate && registered ? [effective, "gate", "--harness", "hermes"] : null;
   checks.push(gate
     ? { name: "gate hook registered", status: "pass", detail: `pre_tool_call → ${gate.join(" ")}` }
     : {
@@ -331,7 +334,7 @@ function registrationHermes(h: Harness, home: string, exists: (p: string) => boo
         fix: init,
       });
 
-  const records = /\[_BIN, "hook", "--harness", "hermes"\]/.test(module) && /register_hook\(\s*["']post_tool_call["']/.test(module) && /^\s*-\s*post_tool_call\s*$/m.test(manifest);
+  const records = /\[(?:_BIN|_resolve_bin\(\)), "hook", "--harness", "hermes"\]/.test(module) && /register_hook\(\s*["']post_tool_call["']/.test(module) && /^\s*-\s*post_tool_call\s*$/m.test(manifest);
   checks.push(records
     ? { name: "recorder hook registered", status: "pass", detail: "post_tool_call → hook --harness hermes" }
     : { name: "recorder hook registered", status: "fail", detail: "post_tool_call does not run `hook --harness hermes`: decisions would have no result rows", fix: init });

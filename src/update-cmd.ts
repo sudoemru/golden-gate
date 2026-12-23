@@ -27,6 +27,7 @@ import {
 import { ScheduleStore, uninstallSchedule, type SchedulePlatform } from "./schedule.ts";
 import { redact } from "./redact.ts";
 import { duplicateHooksLine } from "./doctor.ts";
+import { stalePluginLine } from "./hermes-bin.ts";
 import { HARNESSES } from "./adapters.ts";
 import {
   UpdateError, applyUpdate, excerpt, findRelease, ghAuthWorks, ghRetryLine, layoutOf, npmInstaller, writableProblem,
@@ -68,6 +69,8 @@ export type UpdateDeps = {
   installer?: Installer;
   /** One line when a harness config holds two Opengate hook sets (doctor.ts); null/absent = none. */
   duplicateHooks?: () => string | null;
+  /** One line when the Hermes plugin's registered CLI path is stale (hermes-bin.ts); null/absent = fine. */
+  stalePlugin?: () => string | null;
   /** Node binary used in the printed schedule lines. */
   nodePath?: string;
   /** Does `gh auth token` work here? (tests inject it; production runs the real probe, only when a private repository is suspected.) */
@@ -268,6 +271,8 @@ export async function runUpdate(args: string[], deps: UpdateDeps): Promise<numbe
   deps.out("Next: an update does not rewrite hooks or plugins. If this release changed their format, re-run `opengate init` for your harness\n(`opengate doctor` flags a stale Hermes plugin).");
   const dup = (() => { try { return deps.duplicateHooks?.() ?? null; } catch { return null; } })();
   if (dup) deps.out(dup);
+  const stale = (() => { try { return deps.stalePlugin?.() ?? null; } catch { return null; } })();
+  if (stale) deps.out(stale);
   return 0;
 }
 
@@ -279,6 +284,7 @@ export function defaultUpdateDeps(): UpdateDeps {
     current: currentVersion(),
     entry,
     duplicateHooks: () => duplicateHooksLine(HARNESSES, ["hook", "session-hint", "closeout", "gate"], undefined, entry),
+    stalePlugin: () => { const h = HARNESSES.find((x) => x.name === "hermes"); return h ? stalePluginLine(h.configPath()) : null; },
     isTTY: !!process.stdin.isTTY && !!process.stdout.isTTY,
     out: (s) => console.log(s),
     err: (s) => console.error(s),

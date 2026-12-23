@@ -68,10 +68,10 @@ test("wireHermes emits the measured manifest and all three hook registrations", 
     assert.match(out.module, new RegExp(`register_hook\\(${JSON.stringify(hook)}`));
   }
   assert.match(out.module, /def register\(ctx\):/);
-  assert.match(out.module, /\[_BIN, "gate", "--harness", "hermes"\]/);
+  assert.match(out.module, /\[_resolve_bin\(\), "gate", "--harness", "hermes"\]/);
   // The recorder must speak for hermes too: a bare `hook` files every Hermes call under claude-code.
-  assert.match(out.module, /\[_BIN, "hook", "--harness", "hermes"\]/);
-  assert.doesNotMatch(out.module, /\[_BIN, "hook"\]/);
+  assert.match(out.module, /\[_resolve_bin\(\), "hook", "--harness", "hermes"\]/);
+  assert.doesNotMatch(out.module, /\[_resolve_bin\(\), "hook"\]/);
   // Hermes's call id is forwarded so the gate receipt and the post event link like Claude Code's tool_use_id.
   assert.match(out.module, /tool_call_id/);
   assert.match(out.module, /"tool_use_id"/);

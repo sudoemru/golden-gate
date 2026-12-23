@@ -640,8 +640,8 @@ const TAIL = "(?![\\w.-])";   // …and ends here
 /** The gate's own configuration and the harnesses' hook / MCP configuration. */
 const CONFIG_ALT = [
   // approval-secret signs the phone approvals, sync.env carries the hub credentials, update.json holds the update channel and auto-update
-  // switch, models.json the model layer's providers, endpoints, scopes and call budgets (a provider an agent adds is where its context goes; #350), team/ the trust roots (#211: files under ~/.opengate other than the ledger and its backups changed governance unasked).
-  "(?:\\.opengate|\\$\\{?opengate_home\\}?)/(?:policy\\.(?:json|cedar)|sync\\.json|sync\\.env|update\\.json|approval-secret|models\\.json|team/[\\w./-]*)",
+  // switch, models.json the model layer's providers, endpoints, scopes and call budgets (a provider an agent adds is where its context goes; #350), model-keys/ the sealed provider keys and their master key (master.key, <provider>.sealed, index.json: replacing one changes which key a model call carries; #375), team/ the trust roots (#211: files under ~/.opengate other than the ledger and its backups changed governance unasked).
+  "(?:\\.opengate|\\$\\{?opengate_home\\}?)/(?:policy\\.(?:json|cedar)|sync\\.json|sync\\.env|update\\.json|approval-secret|models\\.json|model-keys(?:/[\\w./-]*)?|team/[\\w./-]*)",
   "\\.claude/(?:settings(?:\\.[\\w-]+)?\\.json|hooks\\.json)",
   "\\.codex/(?:hooks\\.json|config\\.toml)",
   "\\.cursor/(?:hooks|mcp)\\.json",

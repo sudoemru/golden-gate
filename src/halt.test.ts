@@ -332,3 +332,29 @@ test("sync: an older halt never overrides a newer local resume", async (t) => {
   assert.equal(activeHalt(b!.home), null, "beta resumed after alpha halted: the newer state wins");
   assert.equal(b!.ledger.ofTypeAfter("HaltSyncSuperseded", 0).length, 1);
 });
+
+test("CLI: halt also stops the child processes of a recorded governed session (the harness stays); --keep-processes leaves them", NO_PTY, async () => {
+  const { spawn } = await import("node:child_process");
+  const { realProcView, recordHarnessPid, descendants } = await import("./proc-tree.ts");
+  const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const s = sandbox();
+  const kids: Array<ReturnType<typeof spawn>> = [];
+  try {
+    for (const keep of [true, false]) {
+      const harness = spawn(process.execPath, ["-e", "const {spawn}=require('node:child_process'); spawn('sh',['-c','sleep 300 & sleep 301; wait'],{stdio:'ignore'}); setInterval(()=>{},1000)"], { stdio: "ignore" });
+      kids.push(harness);
+      const proc = realProcView();
+      let tree: number[] = [];
+      for (let i = 0; i < 200 && tree.length < 3; i++) { tree = descendants([harness.pid!], proc.table()); await new Promise((r) => setTimeout(r, 50)); }
+      assert.ok(tree.length >= 3);
+      assert.ok(recordHarnessPid(s.h, { session: `cli-${keep}`, agent: "test", ppid: harness.pid!, proc }));
+      const r = s.runTty({}, "halt", "--reason", "runaway", ...(keep ? ["--keep-processes"] : []));
+      assert.equal(r.status, 0, `${r.stderr}|${r.stdout}`);
+      await new Promise((res) => setTimeout(res, 500));
+      if (keep) { assert.match(r.stdout, /left alone/); assert.ok(tree.every(alive), "kept"); }
+      else { assert.match(r.stdout, /Stopped \d+ child process/); assert.ok(tree.every((p) => !alive(p)), "stopped"); assert.ok(alive(harness.pid!), "harness stays"); }
+      assert.equal(s.runTty({}, "resume").status, 0);
+      for (const p of tree) { try { process.kill(p, "SIGKILL"); } catch { /* gone */ } }
+    }
+  } finally { for (const k of kids) { try { k.kill("SIGKILL"); } catch { /* */ } } rmTree(s.h); }
+});

@@ -349,6 +349,9 @@ export class Ledger {
     } catch (err) {
       this.keyState = { status: "malformed", error: err instanceof Error ? err.message : String(err) };
     }
+    // busy_timeout FIRST: switching to WAL needs a lock too, and under contention (six processes opening at once)
+    // it failed instantly with "database is locked" because the wait was not yet set — the BUDGET RACE flake (#379).
+    this.db.exec("PRAGMA busy_timeout = 5000;");
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       -- A recorder that hits a busy database must wait, not lose the event:

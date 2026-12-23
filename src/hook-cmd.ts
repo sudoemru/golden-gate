@@ -8,6 +8,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { Ledger, opengateHome, type EventInput } from "./ledger.ts";
+import { recordHarnessPid } from "./proc-tree.ts";
 import { OUTPUT_FIELDS, parseClaudeHook, parseCopilotHook, parseAntigravityHook, redactOutput, withoutOutput, type OutputFindings } from "./hook.ts";
 import { KnownValueScanner, envSecretValues } from "./taint.ts";
 import { AGENT_NAME, bindHarnessIdentity } from "./agents.ts";
@@ -65,6 +66,8 @@ export async function cmdHook(argv: string[], rawIn?: string, opts: { startedAt?
       logError(`unparseable hook input (${raw.length} bytes)`);
       return;
     }
+    // Cold path only (a warm daemon is not the harness's child): note which harness process this session runs in, so the kill switch can stop its children.
+    if (rawIn === undefined) recordHarnessPid(opengateHome(), { session: event.sessionId, agent: event.agent });
     const ledger = new Ledger();
     const found: { value: OutputFindings | null } = { value: null };
     // An opted-out project (norecord.ts) leaves a contentless row and nothing

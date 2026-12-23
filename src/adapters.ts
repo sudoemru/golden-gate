@@ -366,10 +366,46 @@ export function wireHermes(bin: string): { manifest: string; module: string } {
   const binLiteral = JSON.stringify(bin);
   const module = `import json
 import os
+import shutil
 import subprocess
 
+# Path registered by \`opengate init\`. It goes stale when the package is renamed or reinstalled elsewhere, so every
+# call re-resolves the CLI (see _resolve_bin) instead of trusting it blindly. Fails closed if nothing is found.
 _BIN = ${binLiteral}
+_PACKAGES = ("@sudoemru/open-gate", "open-gate")
 _RESPONSE_LIMIT = 32768
+
+
+def _usable(path):
+    return bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)
+
+
+def _is_legacy(path):
+    return (os.sep + "node_modules" + os.sep + "open-gate" + os.sep) in path
+
+
+def _resolve_bin():
+    candidates = []
+    found = shutil.which("opengate")
+    if found:
+        candidates.append(os.path.realpath(found))
+    marker = os.sep + "node_modules" + os.sep
+    roots = []
+    if marker in _BIN:
+        roots.append(_BIN[:_BIN.index(marker) + len(marker) - 1])
+    home = os.path.expanduser("~")
+    roots += [os.path.join(home, ".npm-global", "lib", "node_modules"),
+              os.path.join(home, ".local", "lib", "node_modules"),
+              "/usr/local/lib/node_modules", "/usr/lib/node_modules", "/opt/homebrew/lib/node_modules"]
+    for root in roots:
+        for package in _PACKAGES:
+            candidates.append(os.path.join(root, package, "dist", "cli.js"))
+    # The registered path wins unless it sits in the legacy (pre-rename) directory, which is the OLD build.
+    candidates = candidates + [_BIN] if _is_legacy(_BIN) else [_BIN] + candidates
+    for path in candidates:
+        if _usable(path):
+            return path
+    raise FileNotFoundError("opengate")
 
 
 _TOOLS = {${Object.entries(HERMES_TOOLS).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(", ")}}
@@ -410,7 +446,7 @@ def pre_tool_call(tool_name=None, args=None, task_id=None, session_id=None,
     try:
         payload = _payload("PreToolUse", tool_name, args, None, task_id, session_id, tool_call_id)
         completed = subprocess.run(
-            [_BIN, "gate", "--harness", "hermes"],
+            [_resolve_bin(), "gate", "--harness", "hermes"],
             input=json.dumps(payload),
             capture_output=True,
             text=True,
@@ -432,7 +468,7 @@ def pre_tool_call(tool_name=None, args=None, task_id=None, session_id=None,
 def _record(payload):
     try:
         subprocess.run(
-            [_BIN, "hook", "--harness", "hermes"],
+            [_resolve_bin(), "hook", "--harness", "hermes"],
             input=json.dumps(payload),
             capture_output=True,
             text=True,

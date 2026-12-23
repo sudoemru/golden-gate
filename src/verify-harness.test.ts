@@ -250,7 +250,7 @@ test("verify-harness hermes: a plugin whose pre hook no longer calls the gate fa
   const home = tmpHome(t);
   fixture("hermes", home, "/opt/opengate");
   const path = join(home, ".hermes", "plugins", "opengate", "__init__.py");
-  writeFileSync(path, readFileSync(path, "utf8").replace('[_BIN, "gate", "--harness", "hermes"]', '[_BIN, "path"]'));
+  writeFileSync(path, readFileSync(path, "utf8").replace('[_resolve_bin(), "gate", "--harness", "hermes"]', '[_BIN, "path"]'));
   const r = verifyHarness({ harness: "hermes", home, ledgerPath: join(home, "none.db"), exists: always, run: fakeRun([]) });
   assert.equal(status(r, "gate hook registered"), "fail");
   assert.equal(status(r, "synthetic decision"), "skip");

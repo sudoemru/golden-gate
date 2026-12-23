@@ -743,6 +743,8 @@ const GOVERNANCE_VERBS = [
   // `mode normal` lifts the incident mode (mode-cmd.ts refuses an agent too, but the gate must ask before the CLI is reached).
   // `mode`, `mode status` and `mode incident` only read or tighten: free.
   "mode\\s+normal",
+  // The engagement scope decides what offensive tools may be aimed at: `scope set` widens it, `scope clear` drops it. `scope show` stays free.
+  "scope\\s+(?:set|clear)",
   // "Her şeye onay": opening it lets every ask pass unasked for a span — the widest loosening there is. `trust off` (only
   // tightens) and `trust status` stay free.
   "trust\\s+all",

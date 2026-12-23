@@ -1,5 +1,7 @@
 import { hermesConfigPathFor, hermesEnabledAt } from "./hermes-config.ts";
 import { haltLine, type ActiveHalt } from "./halt.ts";
+import type { ScopeRead } from "./engagement.ts";
+import { scopeCheckLine } from "./scope-cmd.ts";
 import { redact } from "./redact.ts";
 import { approvalPendingMs, parseApprovalTtl } from "./approval-ttl.ts";
 import { blanketDoctorLine, doctorLine as standingDoctorLine, trustDoctorLine } from "./standing.ts";
@@ -30,6 +32,7 @@ import { dirname, join } from "node:path";
 import { compareVersions, isVersion } from "./update-check.ts";
 import { LEGACY_PACKAGE_NAME, PACKAGE_NAME } from "./pkg-name.ts";
 import { resumeSetting, resumeSettingLine } from "./sealed-resume.ts";
+import { pluginBinStatus } from "./hermes-bin.ts";
 import { HARNESSES, HERMES_TOOLS, detectHarnesses, mcpProxyStatus, ACP_EDITORS, acpProxyStatus, RECORDED_EVENTS, CLAUDE_ONLY_EVENTS, wireHermes, type Harness, type AcpEditor } from "./adapters.ts";
 import { Ledger, TOOL_RESULT_SQL } from "./ledger.ts";
 import { gateReport } from "./gate-report.ts";
@@ -77,6 +80,8 @@ export type DoctorInput = {
   approvalChannels?: ReadonlyArray<{ id: string; live: boolean; healthy: boolean; detail: string; fix?: string }>;
   /** A halt in force (halt.ts): reported as a failing check — the agents are stopped. */
   halt?: ActiveHalt | null;
+  /** The engagement scope file (engagement.ts); only an existing file produces a line. */
+  scope?: ScopeRead;
   /** Incident mode's status line (mode.ts) when it is on: a failing check — wide approvals are suspended until a person ends it. */
   incident?: string | null;
   /** The loop guard's line (loop-guard.ts `loopDoctorLine`): its thresholds and what it recorded in 7 days. Shadow: never a failing check. */
@@ -451,6 +456,19 @@ function checkHermesCurrent(tag: string, modulePath: string, manifestPath: strin
   } catch { /* unreadable: the plugin check above already ran */ }
 }
 
+/**
+ * The plugin's registered CLI path goes stale when the package is renamed or reinstalled elsewhere (a hard-coded
+ * `open-gate/dist/cli.js` denied every call after `npm i -g @sudoemru/open-gate`). Plugins from this version re-resolve the
+ * path on each call; an older plugin does not, so a missing path is a failure there and an advisory here.
+ */
+function checkHermesBin(tag: string, name: string, modulePath: string, checks: Check[]): void {
+  const s = pluginBinStatus(modulePath);
+  if (!s || !s.stale) return;
+  const selfResolving = readFileSync(modulePath, "utf8").includes("def _resolve_bin(");
+  const detail = `registered CLI path is stale: ${s.registered}${s.resolvesTo ? ` (the plugin ${selfResolving ? "finds" : "would find, once rewritten,"} ${s.resolvesTo})` : " — no opengate install was found, every gated call is denied"}`;
+  checks.push({ name: `${tag} plugin path`, ok: selfResolving && s.resolvesTo !== null, detail, fix: `opengate init --harness ${name}` });
+}
+
 function checkHermes(h: Harness, input: DoctorInput, checks: Check[]): void {
   const modulePath = h.configPath(input.home);
   const pluginDir = dirname(modulePath);
@@ -467,6 +485,7 @@ function checkHermes(h: Harness, input: DoctorInput, checks: Check[]): void {
     return;
   }
   checks.push({ name: `${tag} plugin`, ok: true, detail: pluginDir });
+  checkHermesBin(tag, h.name, modulePath, checks);
   checkHermesCurrent(tag, modulePath, manifestPath, checks);
   const configPath = hermesConfigPathFor(modulePath, input.home);
   const enabled = hermesEnabledAt(configPath);
@@ -1801,6 +1820,8 @@ export function doctor(input: DoctorInput): Check[] {
         : "not running — devices sync at each turn's end and at session start; for live sync: opengate sync agent install",
     });
   }
+  const scopeLine = input.scope ? scopeCheckLine(input.scope) : null;
+  if (scopeLine) checks.push({ name: "engagement scope", ...scopeLine });
   if (input.halt) checks.push({ name: "halt", ok: false, detail: haltLine(input.halt)!, fix: "opengate resume   (in your own terminal; agents cannot)" });
   if (input.incident) checks.push({ name: "operating mode", ok: false, detail: input.incident, fix: "opengate mode normal   (in your own terminal; agents and the phone cannot)" });
   if (input.loopGuard) checks.push({ name: "loop guard", ok: true, detail: input.loopGuard });

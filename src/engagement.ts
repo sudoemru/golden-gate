@@ -14,6 +14,9 @@
  * - `"network": true` (opt-in) extends the target check to ordinary network tools (ssh, scp, sftp, rsync, curl, wget, nc, ncat,
  *   telnet): a host they name outside `targets` asks. Loopback and `localhost` are always fine; a tool that names no
  *   readable host (an ssh alias) is not asked, since it is not an offensive tool. Off unless the file says so.
+ * - MCP tool calls (no command line): a tool whose name carries an offensive program (`mcp__kali__nmap_scan`) is judged like that program
+ *   with its string arguments as the target text; with `"network": true` any host in a string argument is checked like `curl <host>`
+ *   (judgeMcpScope). The gate's own `mcp__opengate__*` tools are exempt.
  * - `"hours": "08:00-18:00"` (UTC, may wrap midnight): outside that window every call this file governs asks.
  *
  * Only ever tightens (allow -> ask/deny). Alarm, not cage (CLAUDE.md rule 3): a tool hidden behind a script the gate
@@ -34,6 +37,11 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 export function readScope(home: string): ScopeRead {
   let text: string;
   try { text = readFileSync(scopePath(home), "utf8"); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "none" } : { kind: "corrupt" }; }
+  return parseScope(text);
+}
+
+/** The same validation, on text (the CLI checks what it is about to write with it). */
+export function parseScope(text: string): ScopeRead {
   try {
     const v = JSON.parse(text) as Partial<Scope> & { targets?: unknown };
     if (!v || typeof v !== "object" || !Array.isArray(v.targets) || !v.targets.every((t) => typeof t === "string" && t.trim() && t.length <= 255)) return { kind: "corrupt" };
@@ -217,3 +225,52 @@ const hoursText = (h: { from: number; to: number }): string => `${hhmm(h.from)}-
 /** Is a UTC minute-of-day inside from..to? A window with from > to wraps midnight; from == to is the whole day. */
 export const inHours = (minute: number, h: { from: number; to: number }): boolean =>
   h.from === h.to ? true : h.from < h.to ? minute >= h.from && minute < h.to : minute >= h.from || minute < h.to;
+
+// ── MCP / non-shell tool calls ────────────────────────────────────────────────────────────────────
+
+/** Is this the name of an MCP tool (`mcp__server__tool` in Claude Code and Hermes, `mcp:server:tool` elsewhere)? The gate's own server is exempt. */
+export function isMcpTool(toolName: string): boolean {
+  return /^mcp(?:__|:|\.)/i.test(toolName) && !/^mcp(?:__|:|\.)opengate(?:__|:|\.|$)/i.test(toolName);
+}
+
+/** Every string in a tool input, depth- and size-bounded (nested objects and arrays are walked, keys are not read). */
+export function stringValues(input: unknown, maxStrings = 128, maxChars = 4096): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown, depth: number): void => {
+    if (out.length >= maxStrings || depth > 6) return;
+    if (typeof v === "string") out.push(v.slice(0, maxChars));
+    else if (Array.isArray(v)) for (const x of v.slice(0, maxStrings)) walk(x, depth + 1);
+    else if (v && typeof v === "object") for (const x of Object.values(v as Record<string, unknown>).slice(0, maxStrings)) walk(x, depth + 1);
+  };
+  walk(input, 0);
+  return out;
+}
+
+/**
+ * Judge an MCP tool call against the scope. Two readings, both only tightening:
+ *  1. The tool is an offensive scanner by name (`mcp__kali__nmap_scan`, `mcp__x__run_sqlmap`): a name part equal to an offensive
+ *     program makes it that program's call, and its string arguments are what it is aimed at — the same judgement as a shell call
+ *     (no scope asks; outside the scope asks or denies; an unreadable target asks; a destructive flag in scope asks).
+ *  2. Any other MCP tool, with `"network": true` in the scope file: a host named in a string argument is checked like `curl <host>`.
+ * Without `network`, ordinary MCP tools are untouched. A tool that takes its target from somewhere the call does not show (a saved
+ * profile) is not seen: alarm, not cage.
+ */
+export function judgeMcpScope(toolName: string, toolInput: unknown, read: ScopeRead, now: number = Date.now()): ScopeResult {
+  if (!isMcpTool(toolName)) return { verdict: null, receipts: [] };
+  const strings = stringValues(toolInput);
+  const parts = toolName.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const prog = OFFENSIVE_TOOLS.find((t) => parts.includes(t));
+  // Separators inside an argument must not split the synthetic command line into extra commands.
+  const flat = (s: string): string => s.replace(/[&|;`\n\r$()]/g, " ");
+  let result: ScopeResult;
+  if (prog) {
+    result = judgeScope(`${prog} ${strings.map(flat).join(" ")}`, read, now);
+  } else if (read.kind === "ok" && read.scope.network) {
+    const hosts = [...new Set(strings.flatMap((s) => targetsOf(flat(s)).targets))];
+    result = hosts.length ? judgeScope(`curl ${hosts.join(" ")}`, read, now) : { verdict: null, receipts: [] };
+  } else return { verdict: null, receipts: [] };
+  return {
+    verdict: result.verdict && { action: result.verdict.action, reason: result.verdict.reason.replace(/^[a-z0-9]+/, toolName.slice(0, 80)) },
+    receipts: result.receipts.map((r) => ({ ...r, tool: toolName.slice(0, 80) })),
+  };
+}

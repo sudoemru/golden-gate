@@ -8,7 +8,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { doctor, strayPaths, type DoctorInput } from "./doctor.ts";
@@ -114,5 +114,26 @@ test("doctor is silent when everything runs this install, and only NOTES a dev c
     // No `entry` (a test, or a CLI started in an unusual way): only the unmistakable legacy case is judged.
     assert.equal(doctor(input(t, { hook: t.dev, mcp: t.current })).some((x) => x.name.startsWith("registered paths")), false);
     assert.equal(doctor(input(t, { hook: t.current, mcp: t.legacy })).find((x) => x.name === "registered paths")?.ok, false);
+  } finally { t.done(); }
+});
+
+test("doctor: a Hermes plugin whose registered CLI path is gone fails with the init fix; an old plugin that cannot re-resolve is a failure, a self-resolving one is not", () => {
+  const t = tree();
+  try {
+    const gone = join(t.dir, "lib", "node_modules", "elsewhere", "dist", "cli.js");
+    const inp = input(t, { hook: t.current, mcp: t.current, hermesBin: gone, entry: t.current });
+    writeFileSync(join(t.dir, "hermes-plugin", "plugin.yaml"), "name: opengate\n");
+    chmodSync(t.current, 0o755);
+    const run = (): { ok: boolean; detail: string; fix?: string } | undefined => doctor(inp).find((x) => x.name === "harness:hermes plugin path");
+    const old = run();
+    assert.ok(old, "stale path reported");
+    assert.equal(old!.ok, false, "a plugin without runtime resolution is broken");
+    assert.match(old!.detail, /registered CLI path is stale/);
+    assert.equal(old!.fix, "opengate init --harness hermes");
+    // A plugin that carries the runtime resolver keeps working (the scoped install sits in the same prefix): advisory only.
+    writeFileSync(join(t.dir, "hermes-plugin", "__init__.py"), `import json\n_BIN = ${JSON.stringify(t.legacy)}\ndef _resolve_bin():\n    pass\n`);
+    const fine = run();
+    assert.equal(fine?.ok, true);
+    assert.match(fine!.detail, /finds /);
   } finally { t.done(); }
 });

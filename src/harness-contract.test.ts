@@ -249,12 +249,13 @@ describe("openclaw generated plugin (real module, fake event)", () => {
 
 const PY = spawnSync("python3", ["--version"]).status === 0;
 describe("hermes generated plugin (real module under python3, fake call)", { skip: !PY && "python3 not available" }, () => {
-  function callPre(bin: string, dir: string, tool: string, args: unknown, home: string) {
+  // `isolated`: no opengate on PATH and an empty HOME, so the plugin's runtime resolver (registered path → PATH → known installs) finds nothing.
+  function callPre(bin: string, dir: string, tool: string, args: unknown, home: string, isolated = false) {
     writeFileSync(join(dir, "plugin.py"), wireHermes(bin).module);
     const code = "import json,sys,importlib.util\n"
       + "s=importlib.util.spec_from_file_location('p',sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)\n"
       + "print(json.dumps(m.pre_tool_call(tool_name=sys.argv[2],args=json.loads(sys.argv[3]),task_id='t1',session_id='s-hm',tool_call_id='c1')))\n";
-    const r = spawnSync("python3", ["-c", code, join(dir, "plugin.py"), tool, JSON.stringify(args)], { encoding: "utf8", env: hermeticEnv(home), timeout: 60_000 });
+    const r = spawnSync("python3", ["-c", code, join(dir, "plugin.py"), tool, JSON.stringify(args)], { encoding: "utf8", env: isolated ? { ...hermeticEnv(home), PATH: "/usr/bin:/bin", HOME: dir } : hermeticEnv(home), timeout: 60_000 });
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout.trim()) as null | { action: string; message: string };
   }
@@ -273,7 +274,7 @@ describe("hermes generated plugin (real module under python3, fake call)", { ski
     try {
       for (const body of [null, "exit 1", "kill -9 $$"]) {
         const bin = body === null ? join(dir, "nope") : wrapper(dir, body);
-        assert.equal(callPre(bin, dir, "terminal", { command: FIX.commands.allow }, dir)?.action, "block", `bin ${body}`);
+        assert.equal(callPre(bin, dir, "terminal", { command: FIX.commands.allow }, dir, body === null)?.action, "block", `bin ${body}`);
       }
     } finally { rmTree(dir); }
   });

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // The Homebrew formula and Scoop manifest are templates (never run here: no brew, no Windows). What can be held:
+// (the url is the PUBLIC mirror sudoemru/golden-gate: the source repo is private, brew/scoop cannot download from it, #117)
 // they agree with each other, name the tarball the release workflow builds, and carry a real-looking sha256.
 const root = join(import.meta.dirname, "..");
 const formula = readFileSync(join(root, "docs", "dist", "homebrew", "opengate.rb"), "utf8");
@@ -15,7 +16,7 @@ test("homebrew + scoop templates: same version, same tarball url, same sha256", 
   const version = /^\s*version "([^"]+)"/m.exec(formula)?.[1];
   const sha = /^\s*sha256 "([0-9a-f]{64})"/m.exec(formula)?.[1];
   assert.ok(url && version && sha, "formula must carry url, version and a 64-hex sha256");
-  assert.equal(url, `https://github.com/sudoemru/opengate/releases/download/v${version}/sudoemru-open-gate-${version}.tgz`);
+  assert.equal(url, `https://github.com/sudoemru/golden-gate/releases/download/v${version}/sudoemru-open-gate-${version}.tgz`);
   assert.equal(scoop.version, version);
   assert.equal(scoop.url, url);
   assert.equal(scoop.hash, sha);

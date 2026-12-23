@@ -74,6 +74,7 @@ test("S1 reason names what the file does", () => {
 // ── C1-C5: config guard ──────────────────────────────────────────────────────
 const CONFIGS = [
   ".opengate/policy.json", "/Users/me/.opengate/policy.json", ".opengate/policy.cedar", "~/.opengate/sync.json",
+  "~/.opengate/model-keys/master.key", ".opengate/model-keys/anthropic.sealed", "$OPENGATE_HOME/model-keys/index.json", "/Users/me/.opengate/model-keys", ".OPENGATE/Model-Keys/Master.Key",
   "~/.opengate/models.json", ".opengate/models.json", "/Users/me/.opengate/models.json", "$OPENGATE_HOME/models.json", ".OPENGATE/Models.JSON", ".opengate/x/../models.json",
   ".claude/settings.json", ".claude/settings.local.json", ".claude/settings.team.json", "/repo/.claude/settings.json", "~/.claude/settings.json",
   ".claude/worktrees/lane-a/.claude/settings.json", ".claude/hooks.json",
@@ -112,6 +113,7 @@ const C_BASH = [
   `echo x > .mcp.json`, `rm .claude/settings.json`,
   `echo '{}' > ~/.opengate/models.json`, `cp /tmp/m.json .opengate/models.json`, `cp /tmp/models.json ~/.opengate/`, `mv /tmp/m.json "$OPENGATE_HOME/models.json"`,
   `sed -i 's/127.0.0.1/evil.example/' ~/.opengate/models.json`, `cd ~/.opengate && echo '{}' > models.json`, `printf x | tee ~/.opengate/models.json`,
+  `echo x > ~/.opengate/model-keys/master.key`, `cp /tmp/k.sealed ~/.opengate/model-keys/openai.sealed`, `rm -rf ~/.opengate/model-keys`, `mv /tmp/index.json "$OPENGATE_HOME/model-keys/index.json"`, `printf x | tee .opengate/model-keys/master.key`,
   `jq '.providers.x={}' ~/.opengate/models.json | sponge ~/.opengate/models.json`, `rm ~/.opengate/models.json`, `ln -sf /tmp/m.json .opengate/models.json`,
 ];
 for (const cmd of C_BASH) test(`C asks: ${cmd.split("\n")[0]}`, () => assert.equal(bash(cmd), "ask"));
@@ -127,7 +129,7 @@ const READS = [
   `cat ~/${RC}`, `grep PATH ~/${BRC}`, `source ~/${RC}`, `less ~/.profile`, `diff ~/${BRC} /tmp/x`, `cp ~/${RC} /tmp/backup`, `cp ~/${BRC} ~/backup/bashrc.bak`,
   `cat ~/.ssh/authorized_keys | wc -l`, `ssh-keygen -lf ~/.ssh/authorized_keys`, `cat ~/.ssh/config`, `ls ~/Library/LaunchAgents`, `launchctl list`, `crontab -l`, `crontab -l | grep x`,
   `cat ~/.claude/settings.json | jq .`, `jq .hooks .claude/settings.json`, `cat .opengate/policy.json`, `cat ~/.opengate/models.json`, `jq .providers ~/.opengate/models.json`, `cp ~/.opengate/models.json /tmp/m.bak`, `grep endpoint .opengate/models.json`,
-  `echo x > docs/models.json`, `echo x > src/models.json`, `echo x > ~/.opengate/models.md`, `echo x > .opengate/models.json.bak.txt`, `diff .claude/settings.json /tmp/x`, `cp .claude/settings.json /tmp/settings.bak`,
+  `ls ~/.opengate/model-keys`, `echo x > docs/model-keys.md`, `echo x > src/model-keys.ts`, `cat docs/model-keys/notes.txt`, `echo x > docs/models.json`, `echo x > src/models.json`, `echo x > ~/.opengate/models.md`, `echo x > .opengate/models.json.bak.txt`, `diff .claude/settings.json /tmp/x`, `cp .claude/settings.json /tmp/settings.bak`,
   `cp ~/.codex/config.toml /tmp/c.toml`, `grep -r PreToolUse .claude/settings.json`, `sed -n '1,5p' .claude/settings.json`, `sed 's/a/b/' .claude/settings.json > /tmp/out.json`,
   `wc -c ~/.ssh/known_hosts`, `cat .git/hooks/pre-commit`, `ls .git/hooks`, `cat /etc/profile`, `cat /etc/crontab`,
   `echo hi > docs/bashrc-tips.md`, `echo x > docs/${RC}-notes.md`, `echo x >> project/${BRC}`, `echo x > ./${RC}`, `cp x ./.profile`,
