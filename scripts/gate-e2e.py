@@ -25,8 +25,11 @@ HOME.mkdir(parents=True, exist_ok=True)
 # The generated Hermes plugin inherits its environment. Point both homes at
 # this disposable directory before importing or invoking it; never touch the
 # operator's real ledger or Hermes configuration from this test.
-os.environ["HOME"] = str(HOME)
-os.environ["OPENGATE_HOME"] = str(HOME)
+# #231: scrub the whole environment (notifier / chat / provider / vault variables),
+# not just HOME, so no case can reach the operator's phone.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from e2e_env import scrub_env, scrub_in_place
+scrub_in_place(HOME)
 
 # #17: a tool that publishes a file carries a PATH, not the text. The gate has
 # to open the file to see a credential in it. Built by concatenation, like the
@@ -113,7 +116,7 @@ CASES = [
     ("key in a supporting file",   "Artifact", {"file_path": str(PUBLISH_CLEAN), "files": {"app.js": str(PUBLISH_DIRTY)}}, None, "deny", 2),
 ]
 
-env = {**os.environ, "OPENGATE_HOME": str(HOME)}
+env = scrub_env(os.environ, HOME)
 failures = 0
 
 # Judge seam: a disposable Jev-compatible endpoint. OPENGATE_JUDGE_URL is a

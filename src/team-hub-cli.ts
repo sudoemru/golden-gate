@@ -5,9 +5,9 @@ import { redact } from "./redact.ts";
 import { agentRefusal } from "./actor.ts";
 import {
   answerApproval, createAcceptToken, createInviteOnHub, createTeam, joinTeam, loadState, openTeam, parseInvite, pendingAsks, publishPolicy, publishRules, readView, requestApproval, revokeMember,
-  rulesStatus, setRole, setRulesSkip, showRules, sync, transferOwnership, waitForApproval, withdrawRules, TEAM_ROLES, type Ctx, type QuorumConfig, type TeamRole,
+  rulesSkipReason, rulesStatus, setOwnerApply, setRole, setRulesSkip, showRules, sync, transferOwnership, waitForApproval, withdrawRules, TEAM_ROLES, type Ctx, type QuorumConfig, type TeamRole,
 } from "./team-hub.ts";
-import { TEAM_RULES_MAX_BYTES, rulesSkipped, type RulesLang, type RulesPrecedence, type RulesTarget } from "./team-rules.ts";
+import { TEAM_RULES_MAX_BYTES, ownerAppliesRules, type RulesLang, type RulesPrecedence, type RulesTarget } from "./team-rules.ts";
 import { rulesLangFromEnv } from "./working-rules.ts";
 import { DEFAULT_HUB, hubHome, mapDir, unmapDir } from "./team-hub-map.ts";
 import { bridgeAllHubs, hubForNamed, openHub, recordSync } from "./team-hubs.ts";
@@ -34,7 +34,7 @@ export const TEAM_HUB_USAGE = [
   "                                                          sign the next policy version (owner). A route sends matching `ask` rules to team approvers; default is team-only, fail-closed",
   "  policy show",
   "  rules publish <file.md> [--target user|project] [--precedence below-repo|above-repo] [--lang tr|en]   sign Claude/Codex working instructions (<=32 KB); each member's `sync` writes them into a marked block of ~/.claude/CLAUDE.md (+ ~/.codex/AGENTS.md if present), or, with project, of CLAUDE.md/AGENTS.md in a repo (owner)",
-  "  rules show | status [--json] [--dir <repo>] | remove | skip on|off|status   the signed text and version · per-file applied version and sync state · withdraw (members' files come back as they were; remove is the owner's) · skip: this device takes no team rules into its files (your own terminal only; the owner's own ~/.claude/CLAUDE.md included)",
+  "  rules show | status [--json] [--dir <repo>] | remove | skip on|off|status   the signed text and version · per-file applied version and sync state · withdraw (members' files come back as they were; remove is the owner's) · skip: this device takes no team rules into its files (your own terminal only) · owner-apply on|off|status: the OWNER's own device skips team rules by default; this opts in",
   "  sync --dir <repo>                                       also apply project-target team rules into that repository (remembered for later syncs)",
   "  ask --tool <T> --summary <text> [--rule <id>] [--wait <sec>]   ask the team's approvers",
   "  pending                                                 asks you can answer",
@@ -269,7 +269,7 @@ export async function runTeamHubCommand(args: string[]): Promise<number> {
         if (sub === "status") {
           const s = await rulesStatus(c, { dir: f("dir") });
           if (flags.has("json")) { out(JSON.stringify(s, null, 2)); return 0; }
-          out(`team rules: hub v${s.hubVersion}, this device v${s.version}${s.withdrawn ? " (withdrawn)" : ""}${s.skipped ? " · SKIPPED on this device (rules skip off to resume)" : ""}${s.signer ? ` · signer ${s.signer}` : ""}${s.sha256 ? ` · sha256 ${s.sha256.slice(0, 12)}` : ""}${s.target ? ` · target ${s.target}, ${s.precedence}` : ""}`);
+          out(`team rules: hub v${s.hubVersion}, this device v${s.version}${s.withdrawn ? " (withdrawn)" : ""}${s.skipped ? (s.skipReason === "owner-default" ? " · SKIPPED on this owner device (default; rules owner-apply on to take them)" : " · SKIPPED on this device (rules skip off to resume)") : ""}${s.signer ? ` · signer ${s.signer}` : ""}${s.sha256 ? ` · sha256 ${s.sha256.slice(0, 12)}` : ""}${s.target ? ` · target ${s.target}, ${s.precedence}` : ""}`);
           for (const x of s.files) out(`  ${x.inSync ? "in sync " : "NOT in sync"}  v${x.appliedVersion ?? "—"}  ${x.file}`);
           if (!s.files.length) out(s.pendingProject ? "  project rules: run `opengate team hub sync --dir <repo>` once per repository" : "  no files");
           return 0;
@@ -284,10 +284,24 @@ export async function runTeamHubCommand(args: string[]): Promise<number> {
             return 0;
           }
           if (how !== undefined && how !== "status") throw new Error("team hub rules skip on | off | status");
-          out(rulesSkipped(c.home) ? "this device skips team rules" : "this device takes team rules");
+          const why = rulesSkipReason(c);
+          out(why === "device" ? "this device skips team rules" : why === "owner-default" ? "this device skips team rules (owner's own device: default; `team hub rules owner-apply on` to take them)" : "this device takes team rules");
           return 0;
         }
-        throw new Error("team hub rules publish <file.md> | show | status [--json] | remove | skip on|off|status");
+        if (sub === "owner-apply") {
+          const how = pos[2];
+          if (how === "on" || how === "off") {
+            const refusal = agentRefusal("`team hub rules owner-apply` (it decides which instructions land in this device's agent files)");
+            if (refusal) { console.error(refusal); return 2; }
+            const r = setOwnerApply(c, how === "on");
+            out(r.changed ? (r.ownerApplies ? "this owner device now takes its own team rules from the next `team hub sync` (a `rules skip on` still wins). Undo with `team hub rules owner-apply off`." : "this owner device skips team rules again: the block comes out on the next `team hub sync`.") : `already ${r.ownerApplies ? "taking" : "skipping"} team rules on the owner device; nothing changed`);
+            return 0;
+          }
+          if (how !== undefined && how !== "status") throw new Error("team hub rules owner-apply on | off | status");
+          out(ownerAppliesRules(c.home) ? "owner device takes its own team rules" : "owner device skips its own team rules (default)");
+          return 0;
+        }
+        throw new Error("team hub rules publish <file.md> | show | status [--json] | remove | skip on|off|status | owner-apply on|off|status");
       }
       case "ask": {
         if (!f("tool") || !f("summary")) throw new Error("team hub ask --tool <T> --summary <text>");

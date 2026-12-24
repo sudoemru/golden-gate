@@ -19,6 +19,7 @@ import { callFp, plainAsk, rememberedApproval } from "./starter.ts";
 import { BUILD_ARTEFACT_REASON, isProjectArtefactRm } from "./build-artefact.ts";
 import { realPathAlias } from "./real-path.ts";
 import { aliasViews, longestBody, longestCommand } from "./tool-alias.ts";
+import type { DebtReason } from "./debt-spool.ts";
 import { decide, decideLayered, builtinIndex, fileReader, matchingRateRules, normaliseInput, normalizedRuleId, RANK, readsCounters, unavailableCounters, type Decision, type FileReader, type Policy, type RateRule, type Rule } from "./policy.ts";
 import { matchApproverScope, noApprover, scopedApprover, type Approver, type ScopedApproverBuilders } from "./approver.ts";
 import { approvalSummary } from "./approval-text.ts";
@@ -47,6 +48,12 @@ export class AskRefused extends Error {
 }
 
 export type GateDeps = {
+  /** Audit debt (degraded-debt.ts): where an allowed call is recorded when no ledger can hold its receipt. Absent in tests and proxies. */
+  /** The ledger could not be opened (gate-cmd): with `debtSpool`, an allow is spooled instead of receipted. */
+  ledgerMissing?: boolean;
+  debtSpool?: (rec: { at: string; agent: string; sessionId: string; tool: string; summary: string; reasons: DebtReason[]; cwd: string | null }) => void | Promise<void>;
+  /** The repo policy changed since the operator trusted it (repo-policy-pin.ts): it is not applied (gate-cmd drops it) and a call that changes things asks. */
+  repoPolicyHeld?: { reason: string };
   /** Warm-daemon seam: an `ask` throws AskRefused instead of reaching any approver. Never set on the cold path. */
   refuseAsk?: boolean;
   /**
@@ -211,6 +218,8 @@ export type GateDeps = {
     append(e: EventInput): unknown;
     counters?(sessionId: string, cwd: string | null, now?: Date): Counters;
     reserveCall?(sessionId: string, cwd: string | null, now?: Date): { counters: Counters; reservation: number };
+    /** Per-agent budgets (agent-budget.ts, ADR-038): this agent's calls, and the cost the harness reported. */
+    agentUsage?(agent: string, sessionId: string, now?: Date): import("./ledger.ts").AgentUsage;
     toolCountSince?(q: { since: string; agent: string; cwd: string | null; toolName: string | null; ruleId: string }): number;
     reserveToolRates?(q: { now: Date; agent: string; sessionId: string; cwd: string | null; toolName: string; rules: ToolRateRule[] }): ToolRateReservation;
     /** Script taint (script-taint.ts): scripts the agent wrote, so a later call that runs one is judged by its text. */
@@ -433,6 +442,13 @@ function timing(deps: GateDeps): { ms?: number; warm?: true; phases?: PhaseMap; 
  * worker would not start, crashed, or could not be handed the call — is a DENY (rule 1: fail
  * closed), with a receipt naming why: never a hang, and never the harness's fail-open timeout.
  */
+/** The judge was asked to enforce and could not answer (down, timed out, errored): the call went through without it. Shadow mode is advisory: not debt. */
+function judgeDown(mode: string | undefined, receipt: Record<string, unknown> | undefined): boolean {
+  return mode === "enforce" && typeof receipt?.failed === "string";
+}
+/** Tools that change things; an unaccepted repo-policy change turns their allows into asks (repo-policy-pin.ts). Reads stay free. */
+const REPO_POLICY_ASK_TOOLS: ReadonlySet<string> = new Set(["Bash", "Write", "Edit", "MultiEdit", "NotebookEdit", "apply_patch"]);
+
 export async function runGate(raw: string, deps: GateDeps): Promise<GateOutput> {
   try {
     return await runGateInner(raw, deps);
@@ -503,6 +519,8 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
   // gate crashes or the decision changes shape.
   // Only read when some rule can use them (readsCounters, policy.ts).
   deps.clock?.lap("parse");
+  // Parts of the gate that did not work for this call; an ALLOW with any of them is audit debt (degraded-debt.ts).
+  const degraded: DebtReason[] = [];
   let counters: Counters | undefined;
   // S-399: count and reserve in one transaction, so a parallel batch cannot all see the same count.
   let reservation: number | undefined;
@@ -515,7 +533,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
       } else {
         counters = deps.ledger?.counters?.(input.sessionId, input.cwd);
       }
-    } catch { counters = unavailableCounters(); /* fail-closed (ADR-013): when-rules ask, never skip */ }
+    } catch { degraded.push("counters-unavailable"); counters = unavailableCounters(); /* fail-closed (ADR-013): when-rules ask, never skip */ }
   }
 
   // P4 (cedar.ts): a rule may be scoped to `principal == Agent::"<name>"`.
@@ -535,7 +553,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
     try {
       const cmd = (input.toolInput as { command?: unknown } | null)?.command;
       if (typeof cmd === "string" && cmd.length <= MAX_COMMAND_CHARS) tainted = deps.ledger.taintMatching(cmd, input.cwd ?? null);
-    } catch { /* no taint information: the call is judged as typed */ }
+    } catch { degraded.push("taint-unavailable"); /* no taint information: the call is judged as typed */ }
   }
   const readFile = deps.readFile ?? fileReader(input.cwd ?? null, undefined, tainted.length ? new Set(tainted) : undefined);
   // One clock reading per decision, shared with the rate guards below: a timed
@@ -586,6 +604,8 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
     const vr = realPathAlias(v.toolName, v.toolInput, input.cwd ?? null);
     if (vr) await tighten(v.toolName, vr, "the path resolves through a symlink");
   }
+  // A repo policy that changed since it was trusted is not applied (gate-cmd); until the operator accepts it, calls that change things ask.
+  if (deps.repoPolicyHeld && !oversize && decision.action === "allow" && REPO_POLICY_ASK_TOOLS.has(input.toolName)) decision = { action: "ask", rule: null, reason: deps.repoPolicyHeld.reason };
   // Lease overlay (src/lease.ts, shared with the proxies and the runner): a built-in deny asks the operator instead of refusing in
   // silence; a live lease then turns a built-in ask into an allow — but only after the call, and every alias view of it, is
   // re-judged with every rule the lease does not release and comes out allow. A failure leaves the decision as it was.
@@ -614,7 +634,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
       leaseUsed = o.lease;
       if (o.error) leaseError = o.error;
     } catch (e) { leaseUsed = null; leaseError = (e instanceof Error ? e.message : String(e)).slice(0, 200); }
-    if (leaseError) { try { process.stderr.write(`opengate: lease overlay failed (${leaseError}); the decision was left as it was\n`); } catch { /* best effort */ } }
+    if (leaseError) { degraded.push("lease-overlay-failed"); try { process.stderr.write(`opengate: lease overlay failed (${leaseError}); the decision was left as it was\n`); } catch { /* best effort */ } }
   }
   // beta.14 (script taint): remember the scripts this call writes — through the Write/Edit tools, or a shell redirection the
   // resolver read — so a LATER call that runs one is judged by its text. Recorded whatever the verdict; fail-open, like the recorder.
@@ -650,6 +670,20 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
       scopeReceipts = sj.receipts;
       if (sj.verdict && RANK[sj.verdict.action] > RANK[decision.action]) decision = { action: sj.verdict.action, rule: null, reason: `scope: ${sj.verdict.reason}` };
     }
+  }
+  // Per-agent budget (agent-budget.ts, ADR-038): opt-in, off without the policy key (nothing is loaded then). A limit reached
+  // turns an allow into an ask; it never denies and never loosens. A failure to read the usage asks (fail-closed, ADR-013).
+  let agentBudgetReceipt: { hits: Array<{ entry: string; metric: string; used: number; limit: number }>; unreadable?: true } | undefined;
+  if (deps.policy.agentBudgets?.length && !oversize && decision.action === "allow") {
+    try {
+      const ab = await import("./agent-budget.ts");
+      const v = ab.judgeAgentBudget({ budgets: deps.policy.agentBudgets, id: agentId, name: agent, sessionId: input.sessionId, ledger: deps.ledger, now: decidedAt });
+      if (v) {
+        decision = { action: "ask", rule: null, reason: v.reason };
+        agentBudgetReceipt = { hits: v.hits, ...("unreadable" in v ? { unreadable: true as const } : {}) };
+        try { deps.ledger?.append({ agent, sessionId: input.sessionId, eventType: "AgentBudgetAsk", toolName: input.toolName, cwd: input.cwd, payload: { ...agentBudgetReceipt, tool_use_id: input.toolUseId, reason: v.reason } }); } catch { /* the ask stands without the extra receipt */ }
+      }
+    } catch { decision = { action: "ask", rule: null, reason: "agent budget: could not be checked — needs a human decision" }; agentBudgetReceipt = { hits: [], unreadable: true }; }
   }
   // S-016: candidate rules, judged like the real ones (a user regex goes through the deadline-bound
   // worker) but never deciding: a match only leaves `would_have` on the receipt below.
@@ -710,6 +744,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
   deps.clock?.lap("inspect");
   const jc = deps.policy.judge;
   let judgeReceipt: Record<string, unknown> | undefined;
+  const jcMode: string | undefined = jc?.mode;
   let risk: string | undefined;
   // Shadow mode with a queue (the CLI gate, cold and warm), on a call the policy ALLOWS: the verdict cannot change this
   // decision and nobody will read it now, so the judge is not asked here at all. What it would be sent is prepared now —
@@ -1109,6 +1144,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
       }
     } catch { /* an advisory that cannot be built is not said */ }
   }
+  let receiptWritten = false;
   try {
     const written = deps.ledger?.append({
       // The same identity the rule was matched against above — a decision
@@ -1130,6 +1166,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
         ...(judgeReceipt ? { judge: judgeReceipt } : {}),
         ...(budgetTriggered ? { budget: true } : {}),
         ...(scopeReceipts.length ? { scope: scopeReceipts } : {}),
+        ...(agentBudgetReceipt ? { agent_budget: agentBudgetReceipt } : {}),
         ...(leaseError ? { lease_error: redact(leaseError) } : {}),
         ...(leaseUsed ? { lease: { id: leaseUsed.lease.id, level: leaseUsed.lease.level, until: leaseUsed.lease.expires, granted_by: leaseUsed.lease.actor, was: leaseUsed.was.action, was_reason: redact(leaseUsed.was.reason) } } : {}),
         ...(wouldHave ? { would_have: wouldHave } : {}),
@@ -1140,6 +1177,7 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
         ...(checkpoint ? { checkpoint: "id" in checkpoint ? { id: checkpoint.id, kind: checkpoint.kind, root: checkpoint.root, ref: checkpoint.ref, copied: checkpoint.copied, ms: checkpoint.ms } : { skipped: checkpoint.skipped, kind: checkpoint.kind, ms: checkpoint.ms } } : {}),
         ...workflowLink(deps.env ?? process.env),
         ...(claimedAgent(deps.env ?? process.env) ? { claimed_agent: claimedAgent(deps.env ?? process.env) } : {}),
+        ...(final === "allow" && !approverReceipt && judgeDown(jcMode, judgeReceipt) ? { degraded: [...new Set<DebtReason>([...degraded, "judge-unavailable"])] } : final === "allow" && !approverReceipt && degraded.length ? { degraded: [...new Set(degraded)] } : {}),
         rule: decision.rule?.reason ?? null,
         permission_mode: input.permissionMode,
         tool_use_id: input.toolUseId,
@@ -1151,8 +1189,16 @@ async function runGateInner(raw: string, deps: GateDeps): Promise<GateOutput> {
     });
     // The seam's `append` promises nothing about what it returns: a real ledger returns the event.
     const id = (written as { id?: unknown } | undefined)?.id;
-    if (typeof id === "number") receiptId = id;
+    if (typeof id === "number") { receiptId = id; receiptWritten = true; }
   } catch { /* fail-open: the decision stands */ }
+  // An allow with no receipt to carry its debt goes to the spool (no ledger at all, or the append failed).
+  if (final === "allow" && !approverReceipt && !receiptWritten && deps.debtSpool && (deps.ledger || deps.ledgerMissing)) {
+    try {
+      const why = new Set<DebtReason>([...degraded, deps.ledger ? "receipt-failed" : "ledger-unavailable"]);
+      if (judgeDown(jcMode, judgeReceipt)) why.add("judge-unavailable");
+      await deps.debtSpool({ at: new Date().toISOString(), agent, sessionId: input.sessionId, tool: input.toolName, summary: oversize ? `${input.toolName}: (${oversize.chars} characters)` : summarize(input.toolName, input.toolInput), reasons: [...why], cwd: input.cwd ?? null });
+    } catch { /* the spool is best effort */ }
+  }
   // The shadow judge's turn comes after the decision and its receipt: queue what it would be sent, under the receipt's
   // id. No receipt (the ledger failed) = nothing to attach a verdict to = nothing queued. Never throws into a decision.
   if (shadowPending && receiptId !== undefined && deps.shadowQueue) {

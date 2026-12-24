@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { Ledger } from "./ledger.ts";
 import { rmTree } from "./fs.testkit.ts";
 import { FolderHub } from "./sync-hub.ts";
-import { createTeam, publishRules, sync } from "./team-hub.ts";
+import { createTeam, publishRules, setOwnerApply, sync } from "./team-hub.ts";
 import { hubHome } from "./team-hub-map.ts";
 import { collectHubStatus } from "./team-hubs.ts";
 
@@ -49,6 +49,7 @@ test("hubs status: JSON rows carry the team-rules version and in-sync state of e
   try {
     const a = await s.create("himex"); const b = await s.create("acme");
     await publishRules(a, { text: "Rule one.\n" });
+    setOwnerApply(a, true); // owner device skips team rules by default (todo 366)
     await sync(a, { userHome: s.uh }); await sync(b, { userHome: s.uh });
     let rows = await collectHubStatus(s.op, s.ledger, { now, userHome: s.uh });
     const himex = () => rows.find((r) => r.name === "himex")!;

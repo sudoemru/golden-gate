@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { world, events, type Person } from "./team-hub.testkit.ts";
-import { publishRules, rulesStatus, setRulesSkip, sync } from "./team-hub.ts";
+import { publishRules, rulesStatus, setOwnerApply, setRulesSkip, sync } from "./team-hub.ts";
 import { rulesSkipped, teamRulesSkipFile } from "./team-rules.ts";
 
 const TEXT = "Always answer in Turkish.\nSKIP-MARKER-4410\n";
@@ -48,6 +48,7 @@ test("skip on after the block was applied: the next sync takes it out and the fi
   try {
     mkdirSync(join(o.uh, ".claude"), { recursive: true });
     writeFileSync(claude(o), "# Mine\n\nkeep this line\n");
+    setOwnerApply(o.ctx, true); // the owner's own device skips team rules unless he opts in (todo 366)
     await publishRules(o.ctx, { text: TEXT });
     await syncAs(o);
     assert.ok(read(claude(o)).includes("SKIP-MARKER-4410"));

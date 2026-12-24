@@ -142,6 +142,47 @@ export type Rule = {
 };
 
 export type LeaseLevel = 1 | 2 | 3;
+// ── per-agent budgets (ADR-038; judged in agent-budget.ts). Declared here: the gate's static graph is capped.
+export type AgentBudget = {
+  /** Who it applies to, with the same spellings as a rule's `agent` (name, `harness:codex`, `@device`, full id) or `*` (every agent, each counted on its own). */
+  agent: string;
+  /** Tool results this agent produced today (UTC day), any session. */
+  perDayCalls?: number;
+  /** Tool results this agent produced in the session of the call. */
+  perSessionCalls?: number;
+  /** Billed cost the harness reported for this agent today. A harness that reports none never trips it. */
+  perDayUsd?: number;
+  /** Tokens (input + output) the harness reported for this agent today. */
+  perDayTokens?: number;
+  note?: string;
+};
+
+export const AGENT_BUDGET_MAX_ENTRIES = 50;
+const SPEC = /^(?:\*|[a-z0-9@:/._-]{1,100})$/;
+
+/** `[{ "agent": "harness:codex", "perDayCalls": 500, "perDayUsd": 5 }, …]`; a malformed entry is dropped (no budget), never fatal. */
+export function sanitizeAgentBudgets(v: unknown): AgentBudget[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: AgentBudget[] = [];
+  for (const raw of v.slice(0, AGENT_BUDGET_MAX_ENTRIES)) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const o = raw as Record<string, unknown>;
+    if (typeof o.agent !== "string" || !SPEC.test(o.agent)) continue;
+    const e: AgentBudget = { agent: o.agent };
+    const int = (x: unknown): number | undefined => (typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 1e9 ? x : undefined);
+    const usd = (x: unknown): number | undefined => (typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 1e6 ? x : undefined);
+    const c = int(o.perDayCalls), s = int(o.perSessionCalls), d = usd(o.perDayUsd), t = int(o.perDayTokens);
+    if (c !== undefined) e.perDayCalls = c;
+    if (s !== undefined) e.perSessionCalls = s;
+    if (d !== undefined) e.perDayUsd = d;
+    if (t !== undefined) e.perDayTokens = t;
+    if (typeof o.note === "string") e.note = o.note.slice(0, 200);
+    if (e.perDayCalls === undefined && e.perSessionCalls === undefined && e.perDayUsd === undefined && e.perDayTokens === undefined) continue;
+    out.push(e);
+  }
+  return out.length ? out : null;
+}
+
 export type Lease = { id: string; expires: string; level: LeaseLevel; actor: string; created: string; agent?: string; note?: string };
 
 export type Policy = {
@@ -382,6 +423,12 @@ export type Policy = {
    * Absent = off. Needs `opengate immunity refresh` to have written the table the gate reads.
    */
   immunity?: ImmunityConfig;
+  /**
+   * Opt-in per-agent budgets (agent-budget.ts, ADR-038): calls per day/session and, where the harness reports it, cost and
+   * tokens per day, for each agent separately. A limit reached ASKS (never denies) and leaves a receipt. Home policy only;
+   * absent = off. An older gate ignores the key.
+   */
+  agentBudgets?: AgentBudget[];
   /**
    * The user's additions to the built-in egress allowlist (egress-rules.ts): hosts that curl/wget/nc/ssh/scp,
    * `git push|clone|fetch|pull <URL>` and inline scripts may reach without an `ask`. The built-in list is
@@ -745,6 +792,10 @@ const GOVERNANCE_VERBS = [
   "mode\\s+normal",
   // The engagement scope decides what offensive tools may be aimed at: `scope set` widens it, `scope clear` drops it. `scope show` stays free.
   "scope\\s+(?:set|clear)",
+  // Acknowledging degraded-mode audit debt is the operator's review (degraded-debt.ts); `debt review` and `debt status` only read and stay free.
+  "debt\\s+review\\b[^|;&]{0,200}--ack",
+  // Accepting a changed repo policy applies it (repo-policy-pin.ts); `repo-policy status` only reads.
+  "repo-policy\\s+accept\\b",
   // "Her şeye onay": opening it lets every ask pass unasked for a span — the widest loosening there is. `trust off` (only
   // tightens) and `trust status` stay free.
   "trust\\s+all",
@@ -2471,7 +2522,7 @@ const KNOWN_POLICY_KEYS = [
   "version", "default", "rules", "timedAllows", "leases", "profile", "shadow", "extends", "builtinCount", "cedar", "lanes", "quotaCommand",
   "quotaCeiling", "quotaMaxAgeMs", "quotaUnknown", "quotaAccount", "laneProviders", "ssh", "approver", "approverWhen", "approvals",
   "checkpoints", "approvers", "judge", "rerank", "embed", "factGrade", "outbound", "secrets", "allowHosts", "haltAllow", "loopGuard", "mcpUpstreams", "toolManifestChange",
-  "acpAgents", "routing", "triage", "laneExecutableSha256", "stepTimeoutSec", "secretIntake", "pace", "dbSafety", "immunity",
+  "acpAgents", "routing", "triage", "laneExecutableSha256", "stepTimeoutSec", "secretIntake", "pace", "dbSafety", "immunity", "agentBudgets",
 ];
 const KNOWN_POLICY_KEY_SET = new Set(KNOWN_POLICY_KEYS);
 
@@ -2644,6 +2695,9 @@ export function parsePolicyText(text: string): Policy | null {
     const imm = sanitizeImmunity((p as unknown as Record<string, unknown>).immunity);
     if (imm) p.immunity = imm;
     else delete p.immunity;
+    const ab = sanitizeAgentBudgets((p as unknown as Record<string, unknown>).agentBudgets);
+    if (ab) p.agentBudgets = ab;
+    else delete p.agentBudgets;
     const hosts = sanitizeAllowHosts((p as unknown as Record<string, unknown>).allowHosts);
     if (hosts.length) p.allowHosts = hosts;
     else delete p.allowHosts;
@@ -2839,6 +2893,34 @@ export function loadProjectPolicy(cwd?: string, opengateHome?: string): Policy |
 }
 
 /**
+ * The home file as the operator wrote it: the raw JSON object, every key and every rule untouched (#90).
+ * `readPolicyFile` returns the SANITISED reading (a broken rule dropped or rewritten to deny, `checkpoints`,
+ * `outbound`, `secrets`, `approverWhen`, `profile` deleted unless they hold the one value that means
+ * something, malformed entries dropped, fields this build does not know about subject to its filters), and a
+ * writer that serialised that reading back silently rewrote the operator's file. Writers that touch one key
+ * edit this object and write it back whole. Null: no file, or text that is not a JSON object.
+ */
+function readRawPolicyObject(path: string): Record<string, unknown> | null {
+  try {
+    if (!existsSync(path)) return null;
+    const v = JSON.parse(readFileSync(path, "utf8")) as unknown;
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Edit the raw home policy in place and write it back atomically; returns the gate's reading of what was written. */
+function editRawPolicy(home: string | undefined, edit: (raw: Record<string, unknown>) => boolean): { policy: Policy; changed: boolean } {
+  const path = policyPath(home);
+  const raw = readRawPolicyObject(path) ?? { version: 1, default: "allow", rules: [] };
+  if (!Array.isArray(raw.rules)) raw.rules = [];
+  const changed = edit(raw);
+  if (changed) writeFileAtomic(path, JSON.stringify(raw, null, 2) + "\n");
+  return { policy: parsePolicyText(JSON.stringify(raw)) ?? (raw as unknown as Policy), changed };
+}
+
+/**
  * Record one MCP proxy upstream in the home policy file (P4, `mcp-proxy.ts`).
  *
  * Reads the RAW file (never `loadPolicy`'s built-in-default fallback: writing
@@ -2848,13 +2930,11 @@ export function loadProjectPolicy(cwd?: string, opengateHome?: string): Policy |
  * preserved untouched; only `mcpUpstreams[name]` is added or replaced.
  */
 export function upsertMcpUpstream(home: string | undefined, name: string, argv: string[]): Policy {
-  const path = policyPath(home);
-  const existing = readPolicyFile(path);
-  const policy: Policy = existing ?? { version: 1, default: "allow", rules: [] };
-  policy.mcpUpstreams = { ...(policy.mcpUpstreams ?? {}), [name]: argv };
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(path, JSON.stringify(policy, null, 2) + "\n", { mode: 0o600 });
-  return policy;
+  return editRawPolicy(home, (raw) => {
+    const have = raw.mcpUpstreams && typeof raw.mcpUpstreams === "object" && !Array.isArray(raw.mcpUpstreams) ? (raw.mcpUpstreams as Record<string, unknown>) : {};
+    raw.mcpUpstreams = { ...have, [name]: argv };
+    return true;
+  }).policy;
 }
 
 /**
@@ -2864,13 +2944,14 @@ export function upsertMcpUpstream(home: string | undefined, name: string, argv: 
  */
 export function removeMcpUpstream(home: string | undefined, name: string): boolean {
   const path = policyPath(home);
-  const existing = readPolicyFile(path);
-  if (!existing?.mcpUpstreams || !(name in existing.mcpUpstreams)) return false;
-  const { [name]: _dropped, ...rest } = existing.mcpUpstreams;
-  existing.mcpUpstreams = rest;
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(path, JSON.stringify(existing, null, 2) + "\n", { mode: 0o600 });
-  return true;
+  const probe = readRawPolicyObject(path);
+  const ups = probe?.mcpUpstreams;
+  if (!ups || typeof ups !== "object" || Array.isArray(ups) || !(name in (ups as Record<string, unknown>))) return false;
+  return editRawPolicy(home, (raw) => {
+    const { [name]: _dropped, ...rest } = raw.mcpUpstreams as Record<string, unknown>;
+    raw.mcpUpstreams = rest;
+    return true;
+  }).changed;
 }
 
 /**
@@ -2883,15 +2964,15 @@ export function removeMcpUpstream(home: string | undefined, name: string): boole
  * duplicate row that would shadow itself.
  */
 export function appendPolicyRules(home: string | undefined, rules: Rule[]): { policy: Policy; added: number } {
-  const path = policyPath(home);
-  const existing = readPolicyFile(path);
-  const policy: Policy = existing ?? { version: 1, default: "allow", rules: [] };
-  const have = new Set(policy.rules.map((r) => JSON.stringify(r)));
-  const toAdd = rules.filter((r) => !have.has(JSON.stringify(r)));
-  policy.rules = [...policy.rules, ...toAdd];
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(path, JSON.stringify(policy, null, 2) + "\n", { mode: 0o600 });
-  return { policy, added: toAdd.length };
+  let added = 0;
+  const { policy } = editRawPolicy(home, (raw) => {
+    const have = new Set((raw.rules as unknown[]).map((r) => JSON.stringify(r)));
+    const toAdd = rules.filter((r) => !have.has(JSON.stringify(r)));
+    raw.rules = [...(raw.rules as unknown[]), ...toAdd];
+    added = toAdd.length;
+    return true;
+  });
+  return { policy, added };
 }
 
 export type PruneResult = {
@@ -2904,9 +2985,19 @@ export type PruneResult = {
   expiredRules?: Array<{ index: number; list: "rules" | "timedAllows"; reason: string; state: "expired" | "invalid" }>;
   /** With `expired`: how many `timedAllows` the file held before this run. */
   timedCount?: number;
+  /** With `duplicates`: rules byte-identical (canonical JSON) to an earlier rule of the file — removing the later one changes no verdict. */
+  duplicateRules?: Array<{ index: number; of: number; reason: string }>;
+  /** With `usage`: rules no GateDecision receipt named in the window. `removable` = the rule is an `allow` (removal cannot loosen the gate) or `includeRestrictive` was given. */
+  unusedRules?: Array<{ index: number; action: string; reason: string; removable: boolean }>;
+  /** With `usage`: rules that cannot be judged (no `reason` to find in receipts, or the receipts do not cover the window). */
+  unusedUnknown?: number;
+  /** With `usage`: refused because the ledger holds fewer days of decisions than the window asks about. */
+  usageRefused?: { coveredDays: number; days: number };
   /** With `expired`: leases (`opengate lease grant`) that ran out or cannot be read — inert already, removed on apply. */
   expiredLeases?: Array<{ index: number; id: string; state: "expired" | "invalid" }>;
   removed: number;
+  /** How many rules/allows/leases this run removes (apply) or would remove (dry run); copies, duplicates and unused counted once each. */
+  total?: number;
   backup: string | null;
   /** Plan lock hash (`--expect-plan`) of what this run removes / would remove. */
   plan?: string;
@@ -2923,13 +3014,22 @@ export type PruneResult = {
  * key stays as written (a sanitized write-back would add defaults such as
  * `factGrade.timeoutMs`). Rule numbers are positions in that raw array.
  */
-export function prunePolicyFile(opts: { home?: string; includeOlder?: boolean; apply?: boolean; now?: Date; expectPlan?: string; expired?: boolean } = {}): PruneResult {
+/** What `policy prune --unused` knows from the ledger: the `rule` reasons GateDecision receipts named in the last `days`, and how many days of decisions the ledger holds. */
+export type PruneUsage = { days: number; matchedReasons: ReadonlySet<string>; coveredDays: number; includeRestrictive?: boolean };
+
+/** Canonical JSON (sorted keys) of a rule: two rules with the same text are the same rule. */
+function ruleKey(r: unknown): string {
+  const c = (v: unknown): unknown => Array.isArray(v) ? v.map(c) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, x]) => [k, c(x)])) : v;
+  return JSON.stringify(c(r));
+}
+
+export function prunePolicyFile(opts: { home?: string; includeOlder?: boolean; apply?: boolean; now?: Date; expectPlan?: string; expired?: boolean; duplicates?: boolean; usage?: PruneUsage } = {}): PruneResult {
   const path = policyPath(opts.home);
   const none: PruneResult = { path, rules: 0, copies: [], removed: 0, backup: null };
   if (!existsSync(path)) return { ...none, skipped: "no-file" };
   const file = readPolicyFile(path);
   if (!file) return { ...none, skipped: "unreadable" };
-  if (file.extends === "none" && !opts.expired) return { ...none, rules: file.rules.length, skipped: "extends-none" };
+  if (file.extends === "none" && !opts.expired && !opts.duplicates && !opts.usage) return { ...none, rules: file.rules.length, skipped: "extends-none" };
   const raw = JSON.parse(readFileSync(path, "utf8")) as { rules: Rule[]; timedAllows?: Rule[]; leases?: unknown };
   const copies = file.extends === "none" ? [] : builtinCopies(raw.rules, { includeOlder: opts.includeOlder });
   const drop = new Set(copies.filter((c) => c.removable).map((c) => c.index));
@@ -2947,6 +3047,35 @@ export function prunePolicyFile(opts: { home?: string; includeOlder?: boolean; a
     scan(raw.rules, "rules", drop);
     scan(timedList, "timedAllows", dropTimed);
   }
+  // Duplicates: the first of identical rules decides, so the later copies are dead weight (no verdict changes).
+  const duplicateRules: NonNullable<PruneResult["duplicateRules"]> = [];
+  if (opts.duplicates) {
+    const first = new Map<string, number>();
+    raw.rules.forEach((r, index) => {
+      const k = ruleKey(r);
+      const at = first.get(k);
+      if (at === undefined) first.set(k, index);
+      else { duplicateRules.push({ index, of: at, reason: r?.reason ?? `${r?.action} rule for ${r?.tool}` }); drop.add(index); }
+    });
+  }
+  // Unused: no receipt named the rule's reason in the window. A rule without a reason cannot be found in receipts, and a
+  // reason shared by several rules counts for all of them. Only `allow` rules are removable by default: dropping a
+  // never-fired deny/ask rule would LOOSEN the gate.
+  const unusedRules: NonNullable<PruneResult["unusedRules"]> = [];
+  let unusedUnknown = 0;
+  let usageRefused: PruneResult["usageRefused"];
+  if (opts.usage) {
+    const u = opts.usage;
+    if (u.coveredDays < u.days) usageRefused = { coveredDays: u.coveredDays, days: u.days };
+    else raw.rules.forEach((r, index) => {
+      if (!r || typeof r !== "object" || drop.has(index)) return;
+      if (typeof r.reason !== "string" || r.reason.trim() === "") { unusedUnknown++; return; }
+      if (u.matchedReasons.has(r.reason)) return;
+      const removable = r.action === "allow" || !!u.includeRestrictive;
+      unusedRules.push({ index, action: String(r.action), reason: r.reason, removable });
+      if (removable) drop.add(index);
+    });
+  }
   const leaseList: unknown[] = Array.isArray(raw.leases) ? raw.leases : [];
   const expiredLeases: NonNullable<PruneResult["expiredLeases"]> = [];
   const dropLeases = new Set<number>();
@@ -2957,10 +3086,14 @@ export function prunePolicyFile(opts: { home?: string; includeOlder?: boolean; a
   });
   const timedPlan = dropTimed.size ? { timed: [...dropTimed].sort((a, b) => a - b).map((index) => ({ index, rule: timedList[index] })) } : {};
   const plan = planHash({ includeOlder: !!opts.includeOlder, rules: raw.rules.length, drop: [...drop].sort((a, b) => a - b).map((index) => ({ index, rule: raw.rules[index] })), ...timedPlan, ...(dropLeases.size ? { leases: [...dropLeases].sort((a, b) => a - b).map((index) => ({ index, lease: leaseList[index] })) } : {}) });
-  const extra = opts.expired ? { expiredRules, timedCount: timedList.length, expiredLeases } : {};
+  const extra = {
+    ...(opts.expired ? { expiredRules, timedCount: timedList.length, expiredLeases } : {}),
+    ...(opts.duplicates ? { duplicateRules } : {}),
+    ...(opts.usage ? { unusedRules, unusedUnknown, ...(usageRefused ? { usageRefused } : {}) } : {}),
+  };
   const total = drop.size + dropTimed.size + dropLeases.size;
   if (opts.apply && opts.expectPlan !== undefined && opts.expectPlan !== plan) return { ...none, ...extra, rules: raw.rules.length, copies, plan, refused: { expected: opts.expectPlan, current: plan } };
-  if (!opts.apply || total === 0) return { ...none, ...extra, rules: raw.rules.length, copies, plan };
+  if (!opts.apply || total === 0) return { ...none, ...extra, rules: raw.rules.length, copies, plan, total };
   const stamp = (opts.now ?? new Date()).toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
   const backup = `${path}.bak-${stamp}`;
   copyFileSync(path, backup);
@@ -2970,7 +3103,7 @@ export function prunePolicyFile(opts: { home?: string; includeOlder?: boolean; a
   if (dropTimed.size) raw.timedAllows = timedList.filter((_, i) => !dropTimed.has(i));
   if (dropLeases.size) raw.leases = leaseList.filter((_, i) => !dropLeases.has(i));
   writeFileAtomic(path, JSON.stringify(raw, null, 2) + "\n");
-  return { path, ...extra, rules: before, copies, removed: total, backup, plan };
+  return { path, ...extra, rules: before, copies, removed: total, total, backup, plan };
 }
 
 export type TimedAllow = { rule: Rule; path: string; index: number };
@@ -3041,11 +3174,9 @@ export function addTimedAllow(opts: { home?: string; pattern: string; forMs: num
  * `acpAgents[name]`.
  */
 export function upsertAcpAgent(home: string | undefined, name: string, argv: string[]): Policy {
-  const path = policyPath(home);
-  const existing = readPolicyFile(path);
-  const policy: Policy = existing ?? { version: 1, default: "allow", rules: [] };
-  policy.acpAgents = { ...(policy.acpAgents ?? {}), [name]: argv };
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeFileSync(path, JSON.stringify(policy, null, 2) + "\n", { mode: 0o600 });
-  return policy;
+  return editRawPolicy(home, (raw) => {
+    const have = raw.acpAgents && typeof raw.acpAgents === "object" && !Array.isArray(raw.acpAgents) ? (raw.acpAgents as Record<string, unknown>) : {};
+    raw.acpAgents = { ...have, [name]: argv };
+    return true;
+  }).policy;
 }

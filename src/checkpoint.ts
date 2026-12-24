@@ -125,9 +125,11 @@ export function overwriteTargets(seg: string): string[] {
     if (c !== ">") continue;
     const prev = seg[i - 1] ?? "";
     const next = seg[i + 1] ?? "";
-    if (next === ">" || next === "&" || next === "|" || next === "=") { i++; continue; }
+    // `>|` is a clobbering truncate (noclobber off), not a pipe: read its target like `>`'s.
+    const clobber = next === "|" && prev !== ">";
+    if (!clobber && (next === ">" || next === "&" || next === "|" || next === "=")) { i++; continue; }
     if (prev === ">" || prev === "<" || prev === "-" || prev === "=") continue;
-    let j = i + 1;
+    let j = i + (clobber ? 2 : 1);
     while (seg[j] === " " || seg[j] === "\t") j++;
     const target = readWord(seg, j).value;
     if (target) out.push(target);
@@ -138,12 +140,21 @@ export function overwriteTargets(seg: string): string[] {
 /** Scratch space and devices: overwriting them is not losing work. */
 const SCRATCH = /^(?:\/dev\/|\/(?:private\/)?tmp\/|\/var\/folders\/|\$\{?TMPDIR)/;
 
+/** Interpreters whose one-liner can delete a file without any `rm` word. */
+const INTERPRETER = /^(?:python[\d.]*|perl|node|nodejs|ruby|php|deno|bun)$/;
+const INTERPRETER_DELETE = /\b(?:unlink|rmtree|rmSync|rmdirSync|unlinkSync|removedirs|remove_tree|rm_rf|rm_r|rmdir)\b|\bos\.(?:remove|unlink|rmdir)\b|\bFile\.delete\b|\bfs\.(?:rm|unlink|rmdir)\b|\.unlink\(/;
+
 /** Why one simple command (its words, and its text for redirects) can destroy something, or null. */
 function segmentKind(w: string[], seg: string): string | null {
   const prog = (w[0] ?? "").split("/").pop() ?? "";
   const args = w.slice(1);
   if (["rm", "rmdir", "unlink", "shred", "truncate"].includes(prog)) return prog;
   if (prog === "mv") return "mv";
+  // #128: a delete that is not spelled rm. rsync removes at the destination or the source, dd overwrites
+  // its `of=` target, and an interpreter one-liner calls the language's own unlink.
+  if (prog === "rsync" && args.some((a) => /^--(?:del|delete(?:-[a-z]+)*|remove-source-files)$/.test(a))) return "rsync --delete";
+  if (prog === "dd" && args.some((a) => a.startsWith("of=") && !SCRATCH.test(a.slice(3)) && !a.startsWith("of=$"))) return "dd";
+  if (INTERPRETER.test(prog) && INTERPRETER_DELETE.test(seg.slice(0, 4096))) return `${prog} delete`;
   if ((prog === "sed" || prog === "perl") && args.some((a) => /^-[a-zA-Z]*i/.test(a) || a === "--in-place" || a.startsWith("--in-place="))) return `${prog} -i`;
   if (prog === "find" && args.some((a) => a === "-delete" || a === "-exec" || a === "-execdir")) return "find";
   if (prog === "git") {
@@ -211,6 +222,8 @@ export function destructiveKind(command: string): string | null {
     const kind = segmentKind(wordsOf(seg), seg);
     if (kind) return kind;
   }
+  // `>|` is split at its pipe by commandSegments, so a clobbering redirect is read from the whole text.
+  if (command.length <= RESOLVE_MAX && command.includes(">|") && overwriteTargets(command).some((t) => !SCRATCH.test(t) && !t.startsWith("$"))) return ">";
   if (command.length > RESOLVE_MAX) return LONG_KIND;
   const lines = hiddenLines(command);
   if (!lines) return DYNAMIC_KIND;

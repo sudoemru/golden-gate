@@ -2,6 +2,7 @@ import { hermesConfigPathFor, hermesEnabledAt } from "./hermes-config.ts";
 import { haltLine, type ActiveHalt } from "./halt.ts";
 import type { ScopeRead } from "./engagement.ts";
 import { scopeCheckLine } from "./scope-cmd.ts";
+import { debtLine } from "./degraded-debt.ts";
 import { redact } from "./redact.ts";
 import { approvalPendingMs, parseApprovalTtl } from "./approval-ttl.ts";
 import { blanketDoctorLine, doctorLine as standingDoctorLine, trustDoctorLine } from "./standing.ts";
@@ -83,6 +84,10 @@ export type DoctorInput = {
   halt?: ActiveHalt | null;
   /** The engagement scope file (engagement.ts); only an existing file produces a line. */
   scope?: ScopeRead;
+  /** Unacknowledged calls allowed while the gate ran degraded (degraded-debt.ts). */
+  debt?: number;
+  /** The pin state of this directory's repo policy (repo-policy-pin.ts `pinDoctorLine`); null = no repo policy. */
+  repoPolicy?: { ok: boolean; detail: string; fix?: string } | null;
   /** Incident mode's status line (mode.ts) when it is on: a failing check — wide approvals are suspended until a person ends it. */
   incident?: string | null;
   /** The loop guard's line (loop-guard.ts `loopDoctorLine`): its thresholds and what it recorded in 7 days. Shadow: never a failing check. */
@@ -1841,6 +1846,8 @@ export function doctor(input: DoctorInput): Check[] {
   }
   const scopeLine = input.scope ? scopeCheckLine(input.scope) : null;
   if (scopeLine) checks.push({ name: "engagement scope", ...scopeLine });
+  if (input.debt) checks.push({ name: "degraded-mode audit debt", ok: false, detail: debtLine(input.debt)!, fix: "opengate debt review   (lists them; --ack in your own terminal acknowledges, receipted)" });
+  if (input.repoPolicy) checks.push({ name: "repo policy pin", ...input.repoPolicy });
   if (input.halt) checks.push({ name: "halt", ok: false, detail: haltLine(input.halt)!, fix: "opengate resume   (in your own terminal; agents cannot)" });
   if (input.incident) checks.push({ name: "operating mode", ok: false, detail: input.incident, fix: "opengate mode normal   (in your own terminal; agents and the phone cannot)" });
   if (input.loopGuard) checks.push({ name: "loop guard", ok: true, detail: input.loopGuard });

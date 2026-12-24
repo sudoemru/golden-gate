@@ -79,6 +79,7 @@ export async function cmdHook(argv: string[], rawIn?: string, opts: { startedAt?
       return;
     }
     const stored = ledger.append(scanOutput(event, found));
+    recordAgentUsage(ledger, event, stored.id);
     await approveSessionPrompt(ledger, event, harness);
     // The screens below read the output as it came: the event object, not the stored row.
     flagAddressedOutput(ledger, event, stored.id);
@@ -86,6 +87,22 @@ export async function cmdHook(argv: string[], rawIn?: string, opts: { startedAt?
     noteSecretInOutput(ledger, event, stored.id, found);
     if (has("hint")) { await hintOnPrompt(ledger, event, stored.id, startedAt); await routeOnPrompt(ledger, event, stored.id); }
     ledger.close();
+  } catch (err) {
+    logError(err);
+  }
+}
+
+/**
+ * A hook payload that carried a cost or token figure leaves one `AgentUsage` receipt under the acting agent, which the
+ * per-agent budget sums (agent-budget.ts, ADR-038). No figure, no event; fail-open like the rest of the recorder.
+ */
+function recordAgentUsage(ledger: Ledger, event: EventInput, sourceId: number): void {
+  try {
+    const p = event.payload as { cost_usd?: unknown; usage_tokens?: unknown } | undefined;
+    const costUsd = typeof p?.cost_usd === "number" ? p.cost_usd : undefined;
+    const tokens = typeof p?.usage_tokens === "number" ? p.usage_tokens : undefined;
+    if (costUsd === undefined && tokens === undefined) return;
+    ledger.append({ agent: event.agent, sessionId: event.sessionId, eventType: "AgentUsage", toolName: event.toolName, cwd: event.cwd ?? null, payload: { ...(costUsd !== undefined ? { costUsd } : {}), ...(tokens !== undefined ? { tokens } : {}), source: sourceId } });
   } catch (err) {
     logError(err);
   }

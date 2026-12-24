@@ -143,6 +143,23 @@ export function workflowLink(env: Record<string, string | undefined>): { workflo
   return {};
 }
 
+/**
+ * A cost or token figure a hook payload carried (ADR-038), or nothing. Only a finite, non-negative number is taken, from
+ * the fields a harness may use (`cost_usd`, `total_cost_usd`; `usage.input_tokens`+`output_tokens`, `total_tokens`).
+ * Never estimated: no field, no figure.
+ */
+export function hookUsage(o: Record<string, unknown>): { costUsd?: number; tokens?: number } {
+  const num = (x: unknown): number | undefined => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : undefined);
+  const out: { costUsd?: number; tokens?: number } = {};
+  const cost = num(o.cost_usd) ?? num(o.total_cost_usd);
+  if (cost !== undefined) out.costUsd = cost;
+  const u = o.usage && typeof o.usage === "object" && !Array.isArray(o.usage) ? o.usage as Record<string, unknown> : null;
+  const parts = u ? [num(u.input_tokens), num(u.output_tokens)].filter((x): x is number => x !== undefined) : [];
+  const tokens = num(o.total_tokens) ?? (parts.length ? parts.reduce((a, b) => a + b, 0) : undefined);
+  if (tokens !== undefined) out.tokens = tokens;
+  return out;
+}
+
 export function parseClaudeHook(raw: string, env: Record<string, string | undefined> = process.env): EventInput | null {
   let j: unknown;
   try {
@@ -181,6 +198,10 @@ export function parseClaudeHook(raw: string, env: Record<string, string | undefi
   // this is a live signal: it cannot be recovered from a ledger that never
   // stored it.
   if (o.effort !== undefined) payload.effort = o.effort;
+  // Cost/token figures the harness reported (ADR-038): kept so the recorder can file an AgentUsage receipt.
+  const used = hookUsage(o);
+  if (used.costUsd !== undefined) payload.cost_usd = used.costUsd;
+  if (used.tokens !== undefined) payload.usage_tokens = used.tokens;
 
   // Workflow linkage (P3): when a step is in progress, the agent exports
   // OPENGATE_WORKFLOW/OPENGATE_STEP before running the tool.

@@ -1215,7 +1215,42 @@ export class Ledger {
     return { callsThisSession, callsToday, spendUsdToday, spendUsdTodayKnown, eventsThisScopeToday: eventsThisScopeToday.n };
   }
 
+  /** Agent names with a tool result today (UTC), for `budget show`. */
+  agentsActiveToday(now: Date = new Date()): string[] {
+    const day = now.toISOString().slice(0, 10);
+    const next = new Date(Date.parse(`${day}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
+    return (this.db.prepare(`SELECT DISTINCT agent FROM events WHERE event_type IN ${TOOL_RESULT_SQL} AND ts >= ? AND ts < ? ORDER BY agent`).all(day, next) as Array<{ agent: string }>).map((r) => r.agent).filter((a) => a !== "opengate");
+  }
+
+  /**
+   * What one agent (the ledger's `agent` name) has done today (UTC) and in one session (ADR-038). Calls are tool
+   * results, like `counters`. Cost and tokens are only what the harness reported: each `AgentUsage` receipt (written
+   * by the recorder when a hook payload carried a figure) is summed, and `*Known` says whether any receipt existed,
+   * so "reported nothing" is never shown as a measured 0. Read-only.
+   */
+  agentUsage(agent: string, sessionId: string, now: Date = new Date()): AgentUsage {
+    const day = now.toISOString().slice(0, 10);
+    const next = new Date(Date.parse(`${day}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
+    const n = (sql: string, ...args: string[]): number => (this.db.prepare(sql).get(...args) as { n: number }).n;
+    const callsToday = n(`SELECT COUNT(*) AS n FROM events WHERE agent = ? AND event_type IN ${TOOL_RESULT_SQL} AND ts >= ? AND ts < ?`, agent, day, next);
+    const callsThisSession = n(`SELECT COUNT(*) AS n FROM events WHERE agent = ? AND session_id = ? AND event_type IN ${TOOL_RESULT_SQL}`, agent, sessionId);
+    const rows = this.db.prepare("SELECT payload, session_id FROM events WHERE agent = ? AND event_type = 'AgentUsage' AND ts >= ? AND ts < ?").all(agent, day, next) as Array<{ payload: string | null; session_id: string }>;
+    const out: AgentUsage = { callsToday, callsThisSession, usdToday: 0, usdKnown: false, tokensToday: 0, tokensKnown: false };
+    for (const row of rows) {
+      const { payload } = openPayload(row.payload, row.session_id, this.key);
+      if (payload === null) continue;
+      let p: { costUsd?: unknown; tokens?: unknown } | null;
+      try { p = JSON.parse(payload) as { costUsd?: unknown; tokens?: unknown } | null; } catch { continue; }
+      if (typeof p?.costUsd === "number" && Number.isFinite(p.costUsd) && p.costUsd >= 0) { out.usdToday += p.costUsd; out.usdKnown = true; }
+      if (typeof p?.tokens === "number" && Number.isFinite(p.tokens) && p.tokens >= 0) { out.tokensToday += p.tokens; out.tokensKnown = true; }
+    }
+    return out;
+  }
+
   close(): void {
     this.db.close();
   }
 }
+
+/** One agent's usage (Ledger.agentUsage, ADR-038). */
+export type AgentUsage = { callsToday: number; callsThisSession: number; usdToday: number; usdKnown: boolean; tokensToday: number; tokensKnown: boolean };

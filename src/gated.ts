@@ -48,6 +48,7 @@ export function statefulPolicy(p: Policy | null): string | null {
   if (!p) return null;
   if (p.judge && p.judge.mode !== "shadow") return "judge";
   if (readsCounters(p)) return "counters";
+  if (p.agentBudgets?.length) return "agent-budgets";
   if ((p.rules ?? []).some((r) => r.rate)) return "rates";
   return null;
 }

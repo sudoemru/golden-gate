@@ -1,5 +1,11 @@
 # Failure immunity (shadow first, off by default)
 
+> **Status (decision #588, 24.12.2026): kept, OFF by default, not a roadmap feature.** The code stays and works when you turn it
+> on, but it is not offered as a default and no release will enable it on its own. Why: a 60-day measurement on the real ledger
+> found 0 calls at threshold 3 and at most 6 at threshold 2, and none of those calls failed again — there is no repeat-failure
+> loop here for it to prevent, so default-on friction would buy nothing. Revisit only if a measurement shows such loops
+> (`opengate immunity report`).
+
 An agent that has just failed at a call often tries the exact same call again, and again. When the same call has failed
 three times in a row and nothing identical has worked since, a fourth try is almost never different. Failure immunity
 lets the gate say so **before** that call. It advises; it never blocks and never asks.

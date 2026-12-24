@@ -45,6 +45,20 @@ export function setRulesSkipFlag(home: string, on: boolean): boolean {
   return true;
 }
 
+/** Present = the OWNER's own device takes team rules too (todo 366: default is to skip them there; the owner authors the rules for members). */
+export const teamRulesOwnerApplyFile = (home: string): string => join(teamHubDir(home), "rules.owner-apply.json");
+export function ownerAppliesRules(home: string): boolean {
+  try { return existsSync(teamRulesOwnerApplyFile(home)); } catch { return false; }
+}
+export function setOwnerApplyFlag(home: string, on: boolean): boolean {
+  const f = teamRulesOwnerApplyFile(home);
+  const was = ownerAppliesRules(home);
+  if (on === was) return false;
+  if (on) { mkdirSync(dirname(f), { recursive: true, mode: 0o700 }); writeFileSync(f, JSON.stringify({ v: 1, since: new Date().toISOString() }), { mode: 0o600 }); }
+  else unlinkSync(f);
+  return true;
+}
+
 const isTarget = (v: unknown): v is RulesTarget => v === "user" || v === "project";
 const isPrecedence = (v: unknown): v is RulesPrecedence => v === "below-repo" || v === "above-repo";
 const isLang = (v: unknown): v is RulesLang => v === "en" || v === "tr";

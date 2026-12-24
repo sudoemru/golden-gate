@@ -125,7 +125,13 @@ export async function decideGate(argv: string[], opts: { raw?: string; guard?: D
       const policy = loadPolicy();
       // S-017: one stat per call; a policy file not seen before leaves a PolicyChanged receipt (fail-open).
       if (ledger) observePolicy(ledger, opengateHome(), Date.now(), { projectDir: process.cwd() });
-      const projectPolicy = loadProjectPolicy();
+      let projectPolicy = loadProjectPolicy();
+      // Repo-policy contract hash (repo-policy-pin.ts, loaded only when the repo has a policy file): pinned on first sight; a change is not applied until accepted.
+      let repoPolicyHeld: { reason: string } | null = null;
+      if (projectPolicy) {
+        const pin = (await import("./repo-policy-pin.ts")).gatePinStep(opengateHome(), process.cwd(), ledger);
+        if (pin) { repoPolicyHeld = pin; projectPolicy = null; }
+      }
       clock.lap("policy");
       const jc = policy.judge;
       // The providers are loaded only by a decision that asks the judge in line (judge-pick.ts `gateJudge`): always in
@@ -169,7 +175,10 @@ export async function decideGate(argv: string[], opts: { raw?: string; guard?: D
         ...(opts.refuseAsk ? { refuseAsk: true } : {}),
         policy,
         projectPolicy,
+        ...(repoPolicyHeld ? { repoPolicyHeld } : {}),
         ledger,
+        ...(ledger ? {} : { ledgerMissing: true }),
+        debtSpool: async (rec) => { (await import("./debt-spool.ts")).spoolDebt(opengateHome(), rec); }, // loaded only when a call needs it (gate-latency-fixes.test.ts)
         prepareApprovers,
         // Standing approvals (standing.ts, `approvals.standing`): a grant the operator gave for this exact call lets it through, receipted.
         ...(ledger ? { standing: standingFor(ledger, policy) } : {}),

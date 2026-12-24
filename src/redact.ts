@@ -143,10 +143,15 @@ const SECRET_VALUE_SHAPE = String.raw`(?:(?=${VALUE_CHAR}{8})${runHas("0-9")}|(?
 const SHORT_VALUE_SHAPE = String.raw`(?!vault:)(?=${VALUE_CHAR}{4})${runHas("0-9")}${VALUE_CHAR}+`;
 // A quote that the JSON/escaping layer put in front of a quote.
 const Q = String.raw`\\*`;
-const NOT_CODE = (q: string): string => String.raw`(?!${CODE_PREFIX})(?!${STRUCTURED_CODE_VALUE}${Q}${q})(?!${TYPED_ARRAY}${Q}${q})(?!${ID_SLUG}${VALUE_END})`;
+const NOT_CODE = (q: string): string => String.raw`(?!${CODE_PREFIX})(?!${STRUCTURED_CODE_VALUE}${Q}${q})(?!${TYPED_ARRAY}${Q}${q})(?!${ID_SLUG}${VALUE_END})(?!${PLACEHOLDER_TEMPLATE}${Q}${q})`;
+// A doc/template placeholder, not a credential: `<name>` pieces, each with at most 12 plain characters in front of it and
+// at most 12 after the last (`ogw1.<base64url claims>.<hex>`, `<your-key>`). Every literal part is too short to be a usable
+// value and the placeholders stay in it, so the text cannot be used as a credential as written. Needs the whole value to
+// have this shape (a boundary follows), so a long literal with an `<a>` inside is still read as a value.
+const PLACEHOLDER_TEMPLATE = String.raw`(?:[A-Za-z0-9_.-]{0,12}<[A-Za-z][A-Za-z0-9_ -]{0,60}>)+[A-Za-z0-9_.-]{0,12}`;
 const REGEX_LITERAL = String.raw`/[\^\[(\\]`;
 const valueAlternatives = (shape: string): string =>
-  String.raw`(?:${Q}"${NOT_CODE('"')}${shape}${Q}"|${Q}'${NOT_CODE("'")}${shape}${Q}'|(?:["']{1,2})?(?!${REGEX_LITERAL})(?!${CODE_PREFIX})(?!${CODE_VALUE}${CODE_END})(?!${ID_SLUG}${VALUE_END})${shape})`;
+  String.raw`(?:${Q}"${NOT_CODE('"')}${shape}${Q}"|${Q}'${NOT_CODE("'")}${shape}${Q}'|(?:["']{1,2})?(?!${REGEX_LITERAL})(?!${CODE_PREFIX})(?!${CODE_VALUE}${CODE_END})(?!${ID_SLUG}${VALUE_END})(?!\x60?${PLACEHOLDER_TEMPLATE}\x60?[.;:)]?${VALUE_END})${shape})`;
 
 // Names ending in one of these say credential outright; the value only has to
 // be non-code. Tokens are left out on purpose: `token: 1781203417` is an id.

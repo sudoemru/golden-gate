@@ -35,12 +35,18 @@ test("an 8 MiB command / file body / edit is an ask decided in well under 200 ms
     ["Edit", { file_path: "/tmp/p/big.txt", old_string: "a", new_string: "b".repeat(8 * MB) }],
   ];
   for (const [tool, input] of cases) {
-    const t = performance.now();
-    const o = await gate(tool, input);
-    const ms = performance.now() - t;
-    assert.equal(dec(o), "ask", `${tool}: ${reason(o)}`);
-    assert.match(reason(o), /too large to analyse/);
-    assert.ok(ms < 200, `${tool} took ${Math.round(ms)} ms`);
+    // Best of three (#351): the suite runs files in parallel and one scheduling stall on a loaded host
+    // read 259 ms for the same call. Analysing the input (seconds of regex work, the regression this
+    // guards) is slow on every try; a stalled runner is slow on one.
+    let ms = Infinity;
+    for (let attempt = 0; attempt < 3 && ms >= 200; attempt++) {
+      const t = performance.now();
+      const o = await gate(tool, input);
+      ms = Math.min(ms, performance.now() - t);
+      assert.equal(dec(o), "ask", `${tool}: ${reason(o)}`);
+      assert.match(reason(o), /too large to analyse/);
+    }
+    assert.ok(ms < 200, `${tool} took ${Math.round(ms)} ms (best of 3)`);
   }
 });
 

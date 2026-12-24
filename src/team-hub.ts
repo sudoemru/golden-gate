@@ -34,7 +34,7 @@ import { seal, unseal } from "./crypto.ts";
 import { fingerprintOf, initIdentity, loadIdentity, type Identity } from "./team.ts";
 import { teamConfigFile, teamHubDir, teamPolicyFile, verifyOwnerSig, type SignedTeamPolicy, type TeamPolicyBody, type TeamRoute } from "./team-policy-layer.ts";
 import {
-  applyToFile, inspectFile, projectDir, readRulesState, rulesBodyProblem, rulesSkipped, setRulesSkipFlag, targetsOf, teamRulesFile, teamRulesStateFile,
+  applyToFile, inspectFile, projectDir, readRulesState, rulesBodyProblem, rulesSkipped, setRulesSkipFlag, ownerAppliesRules, setOwnerApplyFlag, targetsOf, teamRulesFile, teamRulesStateFile,
   type FileOutcome, type FileState, type RulesLang, type RulesPrecedence, type RulesSpec, type RulesState, type RulesTarget, type SignedTeamRules, type TeamRulesBody,
 } from "./team-rules.ts";
 import { homedir } from "node:os";
@@ -800,7 +800,8 @@ function applyRules(c: Ctx, st: TeamState, opts: RulesSyncOpts): RulesSyncResult
   const sha = b.withdrawn ? "" : sha256Hex(b.text);
   const spec = b.withdrawn ? null : specOf(c, b);
   // This device opted out (`rules skip on`): nothing is written, and blocks written earlier come out like a withdrawal.
-  const skipped = rulesSkipped(c.home);
+  const skipReason = rulesSkipReason(c);
+  const skipped = skipReason !== null;
   const want = b.withdrawn || skipped ? [] : targetsOf(b.target, userHome, projects);
   for (const t of want) {
     const o = applyToFile(t.file, spec, t.create, files[t.file], sha);
@@ -825,6 +826,21 @@ function applyRules(c: Ctx, st: TeamState, opts: RulesSyncOpts): RulesSyncResult
   return { version: b.version, withdrawn: b.withdrawn === true, files: outcomes, pendingProject: !b.withdrawn && !skipped && b.target === "project" && projects.length === 0, refused };
 }
 
+/** Why this device takes no team rules: its own `rules skip on` ("device"), or it is the OWNER's device and he has not opted in with `rules owner-apply on` ("owner-default", todo 366). null = it takes them. */
+export function rulesSkipReason(c: Ctx): "device" | "owner-default" | null {
+  if (rulesSkipped(c.home)) return "device";
+  if (isOwner(c) && !ownerAppliesRules(c.home)) return "owner-default";
+  return null;
+}
+
+/** The owner's opt-in to team rules on his own device (default: skipped). Receipted; changes no file until the next sync. */
+export function setOwnerApply(c: Ctx, on: boolean): { changed: boolean; ownerApplies: boolean } {
+  if (!isOwner(c)) throw new Error("only the owner can opt in: members take team rules by default");
+  const changed = setOwnerApplyFlag(c.home, on);
+  if (changed) receipt(c, on ? "RulesOwnerApplyOn" : "RulesOwnerApplyOff", { teamId: c.cfg.teamId });
+  return { changed, ownerApplies: ownerAppliesRules(c.home) };
+}
+
 /** Device-local opt-out of team rules (todo 320: the owner's own ~/.claude/CLAUDE.md was being rewritten by his own publish). Receipted; changes no file until the next sync. */
 export function setRulesSkip(c: Ctx, on: boolean): { changed: boolean; skipped: boolean } {
   const changed = setRulesSkipFlag(c.home, on);
@@ -834,7 +850,7 @@ export function setRulesSkip(c: Ctx, on: boolean): { changed: boolean; skipped: 
 
 export type RulesStatus = {
   teamId: string; hubVersion: number; version: number; appliedVersion: number; sha256: string; withdrawn: boolean; target: RulesTarget | null; precedence: RulesPrecedence | null; signer: string;
-  pendingProject: boolean; skipped?: boolean; files: Array<{ file: string; exists: boolean; appliedVersion: number | null; inSync: boolean }>;
+  pendingProject: boolean; skipped?: boolean; skipReason?: "device" | "owner-default"; files: Array<{ file: string; exists: boolean; appliedVersion: number | null; inSync: boolean }>;
 };
 /** Read-only. What this device should carry (its verified signed copy, else what the hub shows) against what the files hold now. `offline`: never fetch the hub (hubVersion stays 0, signer is the pinned owner name). */
 export async function rulesStatus(c: Ctx, opts: RulesSyncOpts & { offline?: boolean } = {}): Promise<RulesStatus> {
@@ -847,8 +863,9 @@ export async function rulesStatus(c: Ctx, opts: RulesSyncOpts & { offline?: bool
   const projects = [...(state?.projects ?? [])];
   if (opts.dir) { try { const d = projectDir(opts.dir); if (!projects.includes(d)) projects.push(d); } catch { /* reported by sync */ } }
   const spec = eff.body.withdrawn ? null : specOf(c, eff.body);
-  const skipped = rulesSkipped(c.home);
-  if (skipped) out.skipped = true;
+  const skipReason = rulesSkipReason(c);
+  const skipped = skipReason !== null;
+  if (skipped) { out.skipped = true; out.skipReason = skipReason; }
   const want = spec && !skipped ? targetsOf(eff.body.target, opts.userHome ?? process.env.HOME ?? homedir(), projects) : [];
   out.pendingProject = !!spec && !skipped && eff.body.target === "project" && projects.length === 0;
   const seen = new Set<string>();

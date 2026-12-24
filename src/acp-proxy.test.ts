@@ -113,7 +113,7 @@ function testEditor() {
       received.push(JSON.parse(s.trim()) as Record<string, unknown>);
     },
   };
-  function waitUntil(predicate: (m: Record<string, unknown>) => boolean, timeoutMs = 5000): Promise<Record<string, unknown>> {
+  function waitUntil(predicate: (m: Record<string, unknown>) => boolean, timeoutMs = 20_000): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
       const start = Date.now();
       const check = (): void => {

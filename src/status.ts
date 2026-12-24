@@ -18,6 +18,7 @@ import { pidPathOf, readToken, roundTrip, sockPathOf } from "./gated-proto.ts";
 import { activeHalt, haltLine } from "./halt.ts";
 import { currentMode, modeLine } from "./mode.ts";
 import { Ledger } from "./ledger.ts";
+import { debtLine, openDebtCount } from "./degraded-debt.ts";
 import { activeLeases, describeLease } from "./lease.ts";
 import { paceStatusLine } from "./pace-cmd.ts";
 import { policyFileProblemsAt, policyPath, readPolicyFile, type Policy } from "./policy.ts";
@@ -43,6 +44,8 @@ export type StatusReport = {
   backup: { at: string | null; ageDays: number | null; stale: boolean; events: number | null };
   /** Limit-aware pacing in one line (pace-cmd.ts); null while `pace.enabled` is not true. */
   pace: string | null;
+  /** Calls allowed while the gate ran degraded and not yet acknowledged (degraded-debt.ts); 0 = nothing to say. */
+  debt: number;
 };
 
 export type StatusDeps = {
@@ -114,6 +117,7 @@ export function statusReport(home: string, version: string, deps: StatusDeps = {
     latency: { days: STATUS_LATENCY_DAYS, targetMs: GATE_P95_TARGET_MS, rows: [] },
     backup: { at: null, ageDays: null, stale: false, events: null },
     pace: null,
+    debt: 0,
   };
   // From the snapshots already on file: no log is read and nothing is written here (the session-start tick does that).
   try { const line = paceStatusLine(home, now); report.pace = line === "pace: off" ? null : line.replace(/^pace: /, ""); } catch { /* an unreadable pace state is no row */ }
@@ -128,6 +132,7 @@ export function statusReport(home: string, version: string, deps: StatusDeps = {
 
   const ledgerPath = join(home, "ledger.db");
   if (!existsSync(ledgerPath)) {
+    report.debt = openDebtCount(home, null);
     const none = "no ledger yet — use your agent once";
     report.trust.error = report.asks.error = report.brain.error = report.latency.error = none;
     return report;
@@ -137,10 +142,12 @@ export function statusReport(home: string, version: string, deps: StatusDeps = {
   try { ledger = new Ledger(ledgerPath); } catch (e) {
     const why = `ledger unreadable: ${e instanceof Error ? e.message : String(e)}`;
     report.trust.error = report.asks.error = report.brain.error = report.latency.error = why;
+    report.debt = openDebtCount(home, null);
     return report;
   }
   try {
     const db = ledger.database;
+    report.debt = openDebtCount(home, ledger);
     const one = (sql: string): number => Number((db.prepare(sql).get() as { n: number | bigint }).n);
     try {
       report.brain.events = ledger.lastId();
@@ -215,6 +222,7 @@ export function renderStatus(r: StatusReport): string {
     for (const l of lines.slice(1)) out.push(more(l));
   }
   out.push(row("backup", r.backup.at === null ? "none — opengate backup" : `${r.backup.ageDays}d old (${r.backup.at.slice(0, 16).replace("T", " ")}Z${r.backup.events === null ? "" : `, ${r.backup.events} events`})${r.backup.stale ? " — STALE: opengate backup" : ""}`));
+  if (r.debt) out.push(row("debt", debtLine(r.debt)!));
   if (r.pace) out.push(row("pace", `${r.pace} (opengate pace)`));
   out.push("", "Read-only. Is it working: opengate doctor · is the chain intact: opengate verify");
   return out.join("\n");

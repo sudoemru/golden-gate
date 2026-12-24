@@ -44,6 +44,7 @@ opengate team hub rules publish kurallar.md [--target user|project] [--precedenc
 opengate team hub rules show                 # imzalı metin + sürüm + imzalayan
 opengate team hub rules status [--json]      # dosya başına: uygulanan sürüm, sha, senkron mu
 opengate team hub rules remove               # sahip: kuralları geri çeker; üyelerde blok sync'te kalkar
+opengate team hub rules owner-apply on|off|status   # sahip cihazı varsayılan olarak kendi takım kurallarını ATLAR (#366); kendi dosyalarına da yazılsın istersen `on`. Eski sürümde uygulanmış blok bir sonraki sync'te geri alınır
 opengate team hub rules skip on|off|status   # bu cihaz takım kurallarını dosyalarına yazmaz (kendi terminalin; sahip kendi ~/.claude/CLAUDE.md'sini korumak için de kullanır)
 opengate team hub sync [--dir <depo>]        # üye: doğrular ve uygular (--dir yalnız project hedefi için)
 ```

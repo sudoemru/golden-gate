@@ -58,13 +58,15 @@ import { panelApprover, pendingApprovals, answerById, markPresence, type Pending
 import { chainApprover, lazyApprover, matchApproverScope, scopedApprover } from "./approver.ts";
 import { addWorkingRules, projectHasWorkingRules, rulesLangFromEnv } from "./working-rules.ts";
 import { PROFILE_HINT, cmdProfile, cmdRules, currentProfile, isFreshInstall, setProfile } from "./profile-cmd.ts";
-import { DEFAULT_POLICY, WHEN_KEYS, TIMED_ALLOW_MAX_MS, addTimedAllow, counterValue, loadPolicy, loadPolicyFile, loadProjectPolicy, parseWhenCondition, policyFileProblemsAt, policyPath, prunePolicyFile, renderApprovers, ruleExpiry, upsertMcpUpstream, upsertAcpAgent, type Policy } from "./policy.ts";
+import { DEFAULT_POLICY, WHEN_KEYS, TIMED_ALLOW_MAX_MS, addTimedAllow, counterValue, loadPolicy, loadPolicyFile, loadProjectPolicy, parseWhenCondition, policyFileProblemsAt, policyPath, prunePolicyFile, renderApprovers, type PruneUsage, ruleExpiry, upsertMcpUpstream, upsertAcpAgent, type Policy } from "./policy.ts";
 import { runPolicyCompile } from "./cedar.ts";
 import { applyPack, listPacks, packsDir, readPackSource, removePack } from "./policy-pack.ts";
 import { KINDS, NoteStore, closeoutDecision, closeoutHeadless, isKind, decisionContent } from "./notes.ts";
 import { NOTE_STATUSES, isNoteStatus, renderNoteProposal, type NoteStatus } from "./note-groups.ts";
 import { actorFromEnv, agentRefusal, hasAgentEnv } from "./actor.ts";
 import { readScope } from "./engagement.ts";
+import { openDebtCount } from "./degraded-debt.ts";
+import { pinDoctorLine } from "./repo-policy-pin.ts";
 import { activeHalt, clearHalt, haltLine, readHalt, setHalt } from "./halt.ts";
 import { killLine, killSessionTrees, type KillReport } from "./proc-tree.ts";
 import { currentMode, modeLine } from "./mode.ts";
@@ -3007,12 +3009,44 @@ function cmdPolicyCompile(): void {
  * copies the home policy file carries (`prunePolicyFile`). Dry run unless
  * `--apply`; a write keeps a backup and leaves a `PolicyPruned` receipt.
  */
+const DEFAULT_UNUSED_DAYS = 90;
+
+/** Read-only: the rule reasons the ledger's GateDecision receipts named in the last `days`, and how many days of decisions it holds. */
+function readPruneUsage(days: number, includeRestrictive: boolean): PruneUsage {
+  const matched = new Set<string>();
+  let covered = 0;
+  const dbPath = defaultDbPath();
+  if (existsSync(dbPath)) {
+    const ledger = new Ledger();
+    try {
+      const db = ledger.database;
+      const first = db.prepare("SELECT MIN(ts) AS t FROM events WHERE event_type = 'GateDecision'").get() as { t: string | null };
+      if (first.t) covered = Math.floor((Date.now() - Date.parse(first.t)) / 86_400_000);
+      const rows = db.prepare("SELECT DISTINCT json_extract(payload, '$.rule') AS r FROM events WHERE event_type = 'GateDecision' AND ts >= ? AND json_valid(payload) AND json_type(payload, '$.rule') = 'text'").all(new Date(Date.now() - days * 86_400_000).toISOString()) as Array<{ r: string }>;
+      for (const x of rows) matched.add(x.r);
+    } finally { ledger.close(); }
+  }
+  return { days, matchedReasons: matched, coveredDays: covered, includeRestrictive };
+}
+
 function cmdPolicyPrune(): void {
   const apply = argv.includes("--apply");
   const expired = argv.includes("--expired");
   const includeOlder = argv.includes("--include-older");
   const expectPlan = flag("expect-plan");
-  const r = prunePolicyFile({ apply, includeOlder, expectPlan, expired });
+  const duplicates = argv.includes("--duplicates");
+  const unused = argv.includes("--unused");
+  const includeRestrictive = argv.includes("--include-restrictive");
+  const daysRaw = flag("days");
+  if ((daysRaw !== undefined || includeRestrictive) && !unused) { console.error("opengate: --days and --include-restrictive belong to --unused"); process.exitCode = 2; return; }
+  const days = daysRaw === undefined ? DEFAULT_UNUSED_DAYS : Number(daysRaw);
+  if (!Number.isInteger(days) || days < 1 || days > 3650) { console.error("opengate: --days takes a whole number of days (1-3650)"); process.exitCode = 2; return; }
+  if (apply && (unused || duplicates)) {
+    const refusal = agentRefusal("`opengate policy prune --unused/--duplicates --apply`");
+    if (refusal) { console.error(refusal); process.exitCode = 2; return; }
+  }
+  const usage = unused ? readPruneUsage(days, includeRestrictive) : undefined;
+  const r = prunePolicyFile({ apply, includeOlder, expectPlan, expired, duplicates, ...(usage ? { usage } : {}) });
   if (r.skipped === "no-file") { console.log(`No policy file at ${r.path} — the built-ins are in force as they are. Nothing to prune.`); return; }
   if (r.skipped === "extends-none") { console.log(`${r.path} sets "extends": "none": its ${r.rules} rule(s) are the only ones in force, copies included. Nothing pruned.`); return; }
   if (r.skipped === "unreadable") { console.error(`${r.path} is not a policy the gate can read (the gate runs the built-ins instead). Fix or move it first.`); process.exitCode = 1; return; }
@@ -3021,6 +3055,11 @@ function cmdPolicyPrune(): void {
   const drop = r.copies.filter((c) => c.removable);
   const pinned = r.copies.filter((c) => !c.removable && (c.kind === "current" || includeOlder));
   const timedOut = r.expiredRules ?? [];
+  const flags = `${includeOlder ? " --include-older" : ""}${expired ? " --expired" : ""}${duplicates ? " --duplicates" : ""}${unused ? ` --unused --days ${days}${includeRestrictive ? " --include-restrictive" : ""}` : ""}`;
+  for (const d of r.duplicateRules ?? []) console.log(`  duplicate, rule #${d.index + 1} is identical to rule #${d.of + 1}: ${d.reason}`);
+  if (r.usageRefused) console.log(`  --unused: the ledger holds only ${r.usageRefused.coveredDays} day(s) of gate decisions, fewer than the ${r.usageRefused.days} asked about — no rule is judged unused. Lower --days or wait.`);
+  for (const x of r.unusedRules ?? []) console.log(`  unused ${days}d, rule #${x.index + 1} (${x.action}): ${x.reason}${x.removable ? "" : `   [kept: removing a ${x.action} rule would loosen the gate; --include-restrictive lists it for removal]`}`);
+  if (unused && !r.usageRefused && r.unusedUnknown) console.log(`  ${r.unusedUnknown} rule(s) have no reason text and cannot be traced in receipts: kept.`);
   for (const e of timedOut) console.log(`  expired timed allow, ${e.list === "timedAllows" ? "timedAllows" : "rule"} #${e.index + 1}: ${e.reason}${e.state === "invalid" ? " (unreadable expires)" : ""}`);
   for (const e of r.expiredLeases ?? []) console.log(`  expired lease #${e.index + 1} (${e.id})${e.state === "invalid" ? " (unreadable expires)" : ""}`);
   console.log(`${r.path}: ${r.rules} rule(s) — ${current.length} copy today's built-ins, ${older.length} look like older copies.`);
@@ -3028,12 +3067,12 @@ function cmdPolicyPrune(): void {
   if (older.length && !includeOlder) console.log("  Older copies stay unless you pass --include-older. They are matched on tool, action and reason, so check none of them is a rule of your own (opengate policy builtin shows today's version).");
   if (pinned.length) console.log(`  ${pinned.length} stay where they are (rule ${pinned.map((c) => `#${c.index + 1}`).join(", ")}): a looser rule of yours comes after them and would decide first without them.`);
   if (r.refused) { console.error(planLockMessage(r.refused.expected, r.refused.current, `opengate policy prune${includeOlder ? " --include-older" : ""}${expired ? " --expired" : ""}`)); process.exitCode = 2; return; }
-  if (drop.length + timedOut.length + (r.expiredLeases?.length ?? 0) === 0) { console.log("Nothing to remove."); return; }
-  const total = drop.length + timedOut.length + (r.expiredLeases?.length ?? 0);
+  const total = r.total ?? 0;
+  if (total === 0) { console.log("Nothing to remove."); return; }
   if (!apply) {
     console.log(`Would remove ${total} rule(s). Your own rules keep deciding first, in their order; the current built-ins then decide beneath them, in their own order — as on a fresh install.`);
     console.log("Dry run — add --apply to write it (the old file is kept as a backup).");
-    console.log(`plan ${r.plan} — apply with: opengate policy prune${includeOlder ? " --include-older" : ""}${expired ? " --expired" : ""} --apply --expect-plan ${r.plan}`);
+    console.log(`plan ${r.plan} — apply with: opengate policy prune${flags} --apply --expect-plan ${r.plan}`);
     return;
   }
   console.log(`Removed ${total} rule(s). Backup: ${r.backup}`);
@@ -3045,7 +3084,7 @@ function cmdPolicyPrune(): void {
       sessionId: "manual",
       eventType: "PolicyPruned",
       cwd: null,
-      payload: { removed: total, expired: timedOut.length, current: drop.filter((c) => c.kind === "current").length, older: drop.filter((c) => c.kind === "older").length, kept: r.rules + (r.timedCount ?? 0) - total, backup: r.backup, plan: r.plan },
+      payload: { removed: total, duplicates: r.duplicateRules?.length ?? 0, unused: r.unusedRules?.filter((x) => x.removable).length ?? 0, unusedDays: unused ? days : null, expired: timedOut.length, current: drop.filter((c) => c.kind === "current").length, older: drop.filter((c) => c.kind === "older").length, kept: r.rules + (r.timedCount ?? 0) - total, backup: r.backup, plan: r.plan },
     });
   } catch { /* the prune already happened; a failed receipt must not undo it */ }
   finally { ledger.close(); }
@@ -4071,6 +4110,8 @@ async function doctorChecks(opts: { offline?: boolean } = {}): Promise<Check[]> 
     anchorFreshness: anchorFreshnessOrNull(),
     halt: activeHalt(opengateHome()),
     scope: readScope(opengateHome()),
+    debt: (() => { try { const l = existsSync(defaultDbPath()) ? new Ledger() : null; try { return openDebtCount(opengateHome(), l); } finally { l?.close(); } } catch { return 0; } })(),
+    repoPolicy: (() => { try { return pinDoctorLine(opengateHome(), process.cwd()); } catch { return null; } })(),
     // Incident mode (mode.ts). Only an existing ledger is opened: doctor must not create the file it checks.
     incident: (() => { if (!existsSync(defaultDbPath())) return null; try { const l = new Ledger(); try { return modeLine(currentMode(l)); } finally { l.close(); } } catch { return null; } })(),
     // Loop guard (loop-guard.ts), shadow: its thresholds and what it recorded in 7 days. The home policy file decides its settings.
@@ -6583,6 +6624,8 @@ function cmdSchedule(): void {
  * if that were a measurement.
  */
 function cmdBudget(): void {
+  if (argv[1] === "show") { void cmdBudgetShow(); return; }
+  if (argv[1] !== undefined && !argv[1].startsWith("--")) { console.error("Usage: opengate budget [--session id] [--scope dir] | opengate budget show [--json]"); process.exitCode = 2; return; }
   const sessionId = flag("session") ?? sessionFromEnv() ?? "";
   const scope = flag("scope") ?? process.cwd();
   const ledger = new Ledger();
@@ -6625,6 +6668,24 @@ function cmdBudget(): void {
     console.log("\nPer-tool rate guards:");
     for (const { rule, layer } of rateGuards) console.log(redact(`  ${rule.action.padEnd(5)} ${rule.tool.padEnd(24)} ${rule.rate!.max}/${rule.rate!.window_s}s  ${layer}${rule.reason ? `  ${rule.reason}` : ""}`));
   }
+}
+
+/** `budget show` — the per-agent budgets (policy key `agentBudgets`, ADR-038) and how close each agent is. Read-only. */
+async function cmdBudgetShow(): Promise<void> {
+  const [ab, ag] = await Promise.all([import("./agent-budget.ts"), import("./agents.ts")]);
+  const budgets = loadPolicy().agentBudgets ?? [];
+  const ledger = new Ledger();
+  try {
+    const now = new Date();
+    const device = ag.deviceLabel();
+    const agents = ledger.agentsActiveToday(now).map((name) => ({
+      name,
+      id: HARNESSES.some((h) => h.name === name) ? ag.formatAgentId(name, name, device) : name,
+      usage: ledger.agentUsage(name, "", now),
+    }));
+    if (has("json")) console.log(JSON.stringify({ budgets, agents }, null, 2));
+    else console.log(redact(ab.renderBudgetShow(budgets, agents)));
+  } finally { ledger.close(); }
 }
 
 /** `judge facts` — are the brain's facts supported by the receipts they cite? Measures; changes nothing. */
@@ -6868,6 +6929,9 @@ Usage:
   opengate telegram check                                is another process polling this bot token (409 conflict)?
   opengate record off|on|status                          keep this project's content out of the ledger; the gate is unaffected
   opengate halt [--reason "…"] [--for 1h] [--keep-processes] | halt status | resume   kill switch: deny every tool call but reading the project, and stop the child processes the governed sessions started (operator only; the halt follows to synced devices, the process stop is local)
+  opengate debt status | review [--json] [--ack [--note "…"]]   calls the gate allowed while it ran degraded (judge/ledger/counters down): count, list, and the operator's receipted acknowledgment (--ack: your own terminal)
+  opengate repo-policy status [--dir <repo>] [--json] | accept [--dir <repo>]   the repo's .opengate/policy.json is pinned by contractHash on first sight; a change is not applied until you accept it (accept: your own terminal)
+  opengate lanes report [--repo <dir>]… [--scan <dir>]… [--base <ref>] [--stale-days N] [--json]   read-only: git worktrees per repo — age, last activity, size, merged or not, and cleanup commands to print (never run)
   opengate scope set --target <host|ip|cidr|*.domain>… [--for 8h|--until <ISO>] [--outside ask|deny] [--network] [--hours HH:MM-HH:MM] [--note …] | scope show [--json] | scope clear   the engagement scope (scope.json): what offensive tools may be aimed at (set/clear: operator only)
   opengate pace [--json] | set <claude|codex> --used <n> --resets "tue 03:00" | record | env | args <tool> | apply | revert   limit-aware pacing (off by default): spread what is left of a plan's weekly limit until it resets; recommends, and when on sets, the effort for new sessions (docs/pace.md)
   opengate lease grant --level <1|2|3> --for <30m|6h|1d> [--agent <name>] [--note ...] [--max-ok]|status|revoke [id]  a time-boxed standing approval: while it lasts the built-in asks that level covers are allowed (1 routine · 2 risky-but-recoverable · 3 the rest, never the gate's own governance). Max 24h (7d with --max-ok). The agent's own grant asks the operator.
@@ -6903,7 +6967,7 @@ Usage:
   opengate policy log [--json]                           when ~/.opengate/policy.json changed and what each change loosened or tightened (recorded by the gate)
   opengate policy diff --stale [--json]                  which rules in ~/.opengate/policy.json are stale copies of built-ins, with both texts (read-only)
   opengate policy refresh [--dry-run] [--out <file>] [--write [--expect-plan <hash>]]  drop built-in copies incl. stale ones; --write is operator-terminal only (backup + PolicyRefreshed receipt)
-  opengate policy prune [--include-older] [--expired] [--apply [--expect-plan <hash>]]  drop built-in copies (and, with --expired, lapsed timed allows) from ~/.opengate/policy.json (dry run prints a plan hash; --apply keeps a backup)
+  opengate policy prune [--include-older] [--expired] [--duplicates] [--unused [--days N] [--include-restrictive]] [--apply [--expect-plan <hash>]]  drop built-in copies, lapsed timed allows, identical duplicate rules, and allow rules no decision named in N days (default 90) from ~/.opengate/policy.json (dry run prints a plan hash; --apply keeps a backup, operator only)
   opengate policy allow "<pattern>" --for <30m|2h|1d> [--tool Bash] [--field command] [--raw]  allow a call for a limited time (home policy only; stored under "timedAllows", which older versions ignore; inert after --for; receipted with its actor). The pattern is anchored to one simple command (no && ; | $( > after it) unless --raw. Refuses match-everything patterns; the agent's own run of it asks the operator.
   opengate policy compile [--check]                      compile ~/.opengate + .opengate policy.cedar into policy.json
   opengate policy pack list                              packs bundled with opengate (name, rule count, one-line description)
@@ -6994,6 +7058,7 @@ Usage:
   opengate judge outputs [--provider ollama|jev] [--tools WebFetch,mcp__] [--prefilter] [--limit N] [--days N] [--send] [--json]   is a recorded tool output addressing the agent? measures only
                                                          replay gate receipts; dry run unless --send
   opengate judge drain [--once]                          ask the shadow judge about queued calls now (the gate starts this by itself; maintain runs it too)
+  opengate budget show [--json]                          per-agent budgets (policy key agentBudgets: calls, cost, tokens; a limit asks) and each agent's use today
   opengate budget [--session id] [--scope dir]           today's call/spend counters and how close any when-rule is
   opengate redact [file] [--check]                       mask secrets in text; --check lists findings, exits 2 on a credential
   opengate decide "<what>" --because "<why>"             a decision that keeps its reason, receipted like a note
@@ -7133,6 +7198,9 @@ switch (wantsHelp ? "help" : cmd) {
   case "record": cmdRecord(); break;
   case "away": cmdAway(); break;
   case "halt": await cmdHalt(); break;
+  case "debt": process.exitCode = (await import("./degraded-debt.ts")).cmdDebt(argv.slice(1), { home: opengateHome(), actor: actorFromEnv(), session: sessionFromEnv(), cwd: process.cwd() }); break;
+  case "repo-policy": process.exitCode = (await import("./repo-policy-pin.ts")).cmdRepoPolicy(argv.slice(1), { home: opengateHome(), cwd: process.cwd(), actor: actorFromEnv(), session: sessionFromEnv() }); break;
+  case "lanes": process.exitCode = (await import("./lanes-report.ts")).cmdLanes(argv.slice(1), { cwd: process.cwd() }); break;
   case "scope": process.exitCode = (await import("./scope-cmd.ts")).cmdScope(argv.slice(1), { home: opengateHome(), actor: actorFromEnv(), session: sessionFromEnv(), cwd: process.cwd() }); break;
   case "gated": { const rc = await (await import("./gated-cmd.ts")).cmdGated(argv.slice(1)); if (rc >= 0) process.exitCode = rc; break; }
   case "resume": cmdResume(); break;
