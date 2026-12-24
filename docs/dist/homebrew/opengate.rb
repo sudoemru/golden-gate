@@ -13,7 +13,7 @@ class Opengate < Formula
   homepage "https://github.com/sudoemru/golden-gate"
   url "https://github.com/sudoemru/golden-gate/releases/download/v0.9.0-beta.37/sudoemru-open-gate-0.9.0-beta.37.tgz"
   version "0.9.0-beta.37"
-  sha256 "46d61284239e6c475a7fe025de0643f21c23e547e7a4c51f55b6a9170a10462b"
+  sha256 "c3bc08073046eafedf8bcd0d546869b9ba743809bfb4ee4bd09642755ce515ab"
   license "MIT"
 
   # engines.node is >=22.13: `node` (current) satisfies it, and so does node@22 / node@24 if you prefer to pin.
