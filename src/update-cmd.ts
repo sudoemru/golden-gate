@@ -28,6 +28,7 @@ import { ScheduleStore, uninstallSchedule, type SchedulePlatform } from "./sched
 import { redact } from "./redact.ts";
 import { duplicateHooksLine } from "./doctor.ts";
 import { stalePluginLine } from "./hermes-bin.ts";
+import { repairLines, repairStaleMcp } from "./mcp-repair.ts";
 import { HARNESSES } from "./adapters.ts";
 import {
   UpdateError, applyUpdate, excerpt, findRelease, ghAuthWorks, ghRetryLine, layoutOf, npmInstaller, writableProblem,
@@ -71,6 +72,8 @@ export type UpdateDeps = {
   duplicateHooks?: () => string | null;
   /** One line when the Hermes plugin's registered CLI path is stale (hermes-bin.ts); null/absent = fine. */
   stalePlugin?: () => string | null;
+  /** Repairs MCP registrations whose binary is gone (mcp-repair.ts); returns the lines to print. */
+  repairMcp?: () => string[];
   /** Node binary used in the printed schedule lines. */
   nodePath?: string;
   /** Does `gh auth token` work here? (tests inject it; production runs the real probe, only when a private repository is suspected.) */
@@ -273,6 +276,7 @@ export async function runUpdate(args: string[], deps: UpdateDeps): Promise<numbe
   if (dup) deps.out(dup);
   const stale = (() => { try { return deps.stalePlugin?.() ?? null; } catch { return null; } })();
   if (stale) deps.out(stale);
+  try { for (const l of deps.repairMcp?.() ?? []) deps.out(l); } catch { /* the update stands */ }
   return 0;
 }
 
@@ -285,6 +289,7 @@ export function defaultUpdateDeps(): UpdateDeps {
     entry,
     duplicateHooks: () => duplicateHooksLine(HARNESSES, ["hook", "session-hint", "closeout", "gate"], undefined, entry),
     stalePlugin: () => { const h = HARNESSES.find((x) => x.name === "hermes"); return h ? stalePluginLine(h.configPath()) : null; },
+    repairMcp: () => repairLines(repairStaleMcp()),
     isTTY: !!process.stdin.isTTY && !!process.stdout.isTTY,
     out: (s) => console.log(s),
     err: (s) => console.error(s),

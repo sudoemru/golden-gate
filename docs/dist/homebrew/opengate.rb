@@ -11,8 +11,8 @@
 class Opengate < Formula
   desc "Tamper-evident action ledger and approval gate for AI coding agents"
   homepage "https://github.com/sudoemru/golden-gate"
-  url "https://github.com/sudoemru/golden-gate/releases/download/v0.9.0-beta.36/sudoemru-open-gate-0.9.0-beta.36.tgz"
-  version "0.9.0-beta.36"
+  url "https://github.com/sudoemru/golden-gate/releases/download/v0.9.0-beta.37/sudoemru-open-gate-0.9.0-beta.37.tgz"
+  version "0.9.0-beta.37"
   sha256 "46d61284239e6c475a7fe025de0643f21c23e547e7a4c51f55b6a9170a10462b"
   license "MIT"
 

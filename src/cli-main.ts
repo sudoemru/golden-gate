@@ -44,6 +44,7 @@ import { DISTILL_MARKER, claudeCliDistiller, findClaudeCli, type MeteredCliDisti
 import { readTranscript } from "./import.ts";
 import { renderSkillValue, skillValue } from "./skill-value.ts";
 import { ForgeError, ForgeStore, FORGE_MIN_SESSIONS, RETIRE_AFTER_DAYS, afterAcceptance, census, forgeTargets, mine, polishDraft, renderCensus, renderProposal, renderProposals, type AfterAcceptance, type Draft } from "./forge.ts";
+import { repairLines, repairStaleMcp } from "./mcp-repair.ts";
 import { HARNESSES, detectHarnesses, harnessByName, wireInto, RECORDED_EVENTS, CLAUDE_ONLY_EVENTS, wireCursor, wireHermes, wireGemini, wireCopilot, wireOpenclaw, wireAntigravity, type Harness, wireMcpProxy, ACP_EDITORS, acpEditorByName, wireAcpProxy, type McpLaunch } from "./adapters.ts";
 import { CATALOG as CONNECTOR_CATALOG, addConnector, connectorByName, connectorsStatusReport, removeConnector, renderConnectorsStatus } from "./connectors.ts";
 import { runGate, summarize as gateSummary } from "./gate.ts";
@@ -953,6 +954,11 @@ function cmdInit(): void {
   // 24.09 on a clean install: "one step left: claude mcp add …" was the first
   // thing a new user had to copy by hand, and doctor flagged it until they did.
   let mcpRegistered = false;
+  // A registration whose binary is gone (package renamed / moved) is repaired in place — `mcp get` below only
+  // knows that an entry EXISTS. Every harness's config, same runtime resolution as the Hermes plugin (#118).
+  if (!lite && !explicitPath && !has("no-mcp")) {
+    try { for (const l of repairLines(repairStaleMcp({ running: /[\\/]_npx[\\/]/.test(scriptPath) ? null : scriptPath }))) console.log(l); } catch { /* the registration below still runs */ }
+  }
   if (!lite && targets.some((t) => t.name === "claude-code") && !explicitPath && !has("no-mcp")) {
     const claude = findClaudeCli();
     if (claude) {
@@ -4076,6 +4082,7 @@ async function doctorChecks(opts: { offline?: boolean } = {}): Promise<Check[]> 
     remoteBackup: readRemoteState(opengateHome()),
     processes: (() => { try { return processCensus(realpathSync(process.argv[1]!)); } catch { return null; } })(),
     mcpConfigPath: join(homedir(), ".claude.json"),
+    mcpHome: homedir(),
     policy,
     projectPolicy: loadProjectPolicy(),
     ...(judge ? { judge } : {}),

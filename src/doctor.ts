@@ -51,6 +51,7 @@ import { ANCHOR_MAX_AGE_DAYS, anchorAgeText } from "./anchor.ts";
 import { BACKUP_STALE_DAYS, listBackups, witness } from "./backup.ts";
 import { REMOTE_BACKUP_STALE_HOURS, type RemoteState } from "./backup-remote.ts";
 import { describeTelegramFinding, scanTelegramEnvText, scanTelegramEnvVars, type TelegramEnvFinding } from "./telegram-env.ts";
+import { mcpEntryProblem, mcpScriptOf, staleMcpRegistrations } from "./mcp-repair.ts";
 import { GATING, restartCommand, type CensusRow } from "./process-census.ts";
 
 
@@ -103,6 +104,8 @@ export type DoctorInput = {
   ledgerPath: string;
   /** Where MCP servers are registered (~/.claude.json). */
   mcpConfigPath: string;
+  /** Home whose other harnesses' MCP configs (Cursor, Copilot, Codex, Hermes) are checked for stale binary paths; absent = skip (tests). */
+  mcpHome?: string;
   policy: Policy;
   /** Test seam: the clock for timed-rule expiry (epoch ms). Defaults to now. */
   now?: number;
@@ -1239,17 +1242,33 @@ function checkMcp(input: DoctorInput, checks: Check[]): void {
     });
     return;
   }
-  const script = entry.args?.[0];
+  // The script is the first `.js` argument, not args[0]: Claude Code wires `node --disable-warning=… <cli.js> mcp`
+  // (beta.35 and older looked at args[0], the flag, and called a path that no longer exists "ok").
   // A bare `opengate` (Windows wiring) is looked up on PATH, not on disk —
   // measured 27.09: the first Windows install was registered correctly and
   // doctor still called it dead.
-  const dead = !binExists(entry.command) || (script != null && script.endsWith(".js") && !existsSync(script));
+  const script = mcpScriptOf(entry);
+  const dead = !binExists(entry.command) || (script != null && !existsSync(script));
   checks.push({
     name: "mcp registered",
     ok: !dead,
     detail: dead ? `points at a path that does not exist: ${entry.command} ${entry.args?.join(" ") ?? ""}` : `${entry.command} ${entry.args?.join(" ") ?? ""}`,
-    ...(dead ? { fix: "claude mcp remove opengate && claude mcp add opengate -- <bin> mcp" } : {}),
+    ...(dead ? { fix: "opengate init   (repairs the registration to this install), or: claude mcp remove opengate && claude mcp add --scope user opengate -- <bin> mcp" } : {}),
   });
+}
+
+/** The other harnesses' MCP registrations (Cursor, Copilot, Codex, Hermes): a dead binary path is a failure with the fix named. */
+function checkOtherMcp(input: DoctorInput, checks: Check[]): void {
+  if (!input.mcpHome) return;
+  let stale: ReturnType<typeof staleMcpRegistrations>;
+  try { stale = staleMcpRegistrations(input.mcpHome).filter((s) => s.file !== input.mcpConfigPath); } catch { return; }
+  for (const s of stale) {
+    checks.push({
+      name: `mcp registered:${s.harness}`, ok: false,
+      detail: `${s.file} points at a path that does not exist: ${s.path}`,
+      fix: `opengate init   (repairs it to this install; restart the harness)`,
+    });
+  }
 }
 
 /**
@@ -1832,6 +1851,7 @@ export function doctor(input: DoctorInput): Check[] {
   checkProcesses(input, checks);
   checkTelegramEnv(input, checks);
   checkMcp(input, checks);
+  checkOtherMcp(input, checks);
   checkRegisteredPaths(input, checks);
   checkMcpProxy(input, checks);
   checkAcpProxy(input, checks);

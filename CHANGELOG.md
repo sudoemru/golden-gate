@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0-beta.37 — stale MCP binary paths: doctor catches them, init/update repair them (2026-12-24)
+
+- **`doctor`: `mcp registered` no longer passes a dead path (#124).** It looked at `args[0]` — the `--disable-warning=…` flag Claude Code's entry starts with — so an MCP entry whose `…/node_modules/open-gate/dist/cli.js` was gone (package renamed to `@sudoemru/open-gate`) read `ok`. The first `.js` argument is checked now; the fix line names `opengate init`. Cursor, Copilot, Codex (`config.toml`) and Hermes (`config.yaml`) MCP registrations are checked too (`mcp registered:<harness>`).
+- **`init` and `update` repair stale MCP registrations (#124).** Every harness config that holds an `opengate` MCP entry is repointed to a CLI that exists: the running install, else the same runtime resolution as the Hermes plugin (#118: `PATH` realpath → known installs of both package names). A missing `node` is replaced by the running one; other keys, `env` and other servers are untouched; with nothing installed the file is left alone. `init --no-mcp` skips it.
+- **Audit:** no other hard-coded `node_modules/open-gate` path in code, templates or installers (the `install.sh` / `install.ps1` mentions remove the legacy package on purpose).
+
 ## 0.9.0-beta.36 — Hermes plugin finds the CLI at runtime, scope CLI + MCP scope, kill switch stops process trees, model-keys path guard (2026-12-23)
 
 - **Hermes plugin resolves the CLI at runtime (#118).** The plugin no longer bakes in a package path that dies with the package rename: registered path → `PATH` realpath → known installs of both package names. `doctor` flags a stale plugin path and `update` prints it. **A plugin installed before this release keeps its old template until it is reinstalled.** `verify-harness` and the contract test follow the runtime-resolving plugin.
