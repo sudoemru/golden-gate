@@ -50,6 +50,7 @@ import { fileURLToPath } from "node:url";
 import { agentName, AgentStore, type Agent } from "./agents.ts";
 import { GoalStore, type Goal } from "./goals.ts";
 import { Ledger, type EventInput, type LedgerEvent } from "./ledger.ts";
+import { attachCold } from "./ledger-cold.ts";
 import { MemoryStore, type Memory } from "./memory.ts";
 import { NoteStore, type Note } from "./notes.ts";
 import { redactValue } from "./redact.ts";
@@ -258,6 +259,7 @@ export type ExportCounts = {
 };
 
 export function exportBundle(ledger: Ledger, opts: ExportOptions): { bundle: Bundle; counts: ExportCounts } {
+  attachCold(ledger); // ADR-037: a tiered payload is exported from its cold segment, never as null
   const sinceMs = opts.since ? Date.parse(opts.since) : null;
   const all = ledger.scanAll();
   const scoped = all.filter((e) => e.cwd === opts.scope && (sinceMs === null || Number.isNaN(sinceMs) || Date.parse(e.ts) >= sinceMs));

@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Ledger, LedgerEvent } from "./ledger.ts";
+import { attachCold } from "./ledger-cold.ts";
 import { chainHead, checkAnchor, parseAnchor, verifyAnchorSig, type Anchor } from "./anchor.ts";
 import { redact, redactValue } from "./redact.ts";
 
@@ -126,6 +127,7 @@ export type CollectOpts = {
   now?: number; content?: boolean };
 
 export function collectEvidence(ledger: Ledger, home: string, range: Range, opts: CollectOpts = {}): Evidence {
+  attachCold(ledger, home); // ADR-037: tiered payloads read through payloadOf
   const db = ledger.database;
   const where = ["1=1"]; const args: string[] = [];
   if (range.from) { where.push("ts >= ?"); args.push(range.from); }

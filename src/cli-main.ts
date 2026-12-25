@@ -25,6 +25,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { PACKAGE_NAME } from "./pkg-name.ts";
 import { compareResults, exitCodeOf, renderComparison, stampDigest } from "./measure-compare.ts";
 import { Ledger, defaultDbPath, opengateHome, type EventInput, type LedgerEvent } from "./ledger.ts";
+import { attachCold } from "./ledger-cold.ts";
 import { SEMCONV, countSpans, ledgerToOtlp, postOtlp } from "./otel-export.ts";
 import { ANCHOR_BRANCH, isPlainBranch, normalizeRemote as normalizeAnchorRemote, publicRemote as publicAnchorRemote, pushAnchorToGit, readGitAnchorConfig, verifyConfiguredGitAnchor, writeGitAnchorConfig, type PushResult } from "./anchor-git.ts";
 import { anchorFreshness, anchorMaxAgeDays, readSigningPublicKey, checkAnchor, homeAnchorFile, parseDuration as parseAnchorDuration, latestHomeAnchor, makeAnchor, parseAnchor, readGitTagAnchor, writeAnchorFile, writeGitTagAnchor, type Anchor } from "./anchor.ts";
@@ -4440,7 +4441,7 @@ function cmdRekey(): void {
  * one pass, no lingering. Never fails the maintenance run.
  */
 async function drainShadowJudge(): Promise<void> {
-  if (has("rekey")) return;
+  if (has("rekey") || has("tier")) return;
   try {
     const { shadowQueueState } = await import("./judge-shadow-queue.ts");
     const state = shadowQueueState(opengateHome());
@@ -4450,6 +4451,52 @@ async function drainShadowJudge(): Promise<void> {
     const s = await runDrainer({ home: opengateHome(), policy: () => loadPolicy(), judgeFor: (jc) => gateJudge(jc, knownSecretRef), openLedger: () => new Ledger() }, { lingerMs: 0 });
     if (s.locked && !has("json")) console.error(redact(`judge shadow queue: ${s.answered} answered, ${s.failed} failed, ${s.discarded} discarded (judge off), ${s.dropped} dropped (queue full)`));
   } catch { /* the queue waits for the next drainer */ }
+}
+
+/**
+ * `opengate maintain --tier [--older-than 90d] [--apply [--expect-plan <hash>]] [--json]` (ADR-037, first layer, OFF by default): move the
+ * payload text of old, high-volume events into an immutable cold segment under `<home>/cold/`; every row stays, `verify` still passes.
+ * A dry run by default (prints a plan hash); `--apply` is the operator's call (refused for an agent identity), needs a verified backup newer
+ * than the newest event it touches, and leaves a `PayloadsTiered` receipt. Nothing schedules it.
+ */
+async function cmdTier(): Promise<void> {
+  const apply = has("apply");
+  if (apply && refusedForAgent("`opengate maintain --tier --apply` (it rewrites the ledger)")) return;
+  if (!apply && flag("expect-plan") !== undefined) { console.error("opengate: --expect-plan only applies to `maintain --tier --apply`"); process.exitCode = 2; return; }
+  let days: number | undefined;
+  const older = flag("older-than");
+  if (older !== undefined) {
+    try {
+      const ms = (await import("./anchor.ts")).parseDuration(older);
+      if (ms % 86_400_000 !== 0) throw new Error("use whole days or weeks, e.g. 90d, 12w");
+      days = ms / 86_400_000;
+    } catch (e) { console.error(`opengate: --older-than: ${(e as Error).message}`); process.exitCode = 2; return; }
+  }
+  const t = await import("./ledger-tier.ts");
+  const ledger = new Ledger();
+  try {
+    if (!apply) {
+      const { ids: _ids, ...plan } = t.planTier(ledger, { ...(days ? { olderThanDays: days } : {}) });
+      if (has("json")) { console.log(JSON.stringify(plan, null, 2)); return; }
+      console.log(`Dry run: ${plan.rows} payload(s), ${fmtBytes(plan.payloadBytes)} of text, older than ${plan.olderThanDays} days (before ${plan.cutoff.slice(0, 10)}) would move to a cold segment.`);
+      console.log(`Kept hot: ${plan.keptCited} cited by a fact/note/task/report/goal${plan.keptSealed ? `, ${plan.keptSealed} sealed (no key loaded)` : ""}; write-tool calls and state events never move.`);
+      console.log(`plan ${plan.planHash}${plan.rows ? ` — apply with: opengate maintain --tier${older ? ` --older-than ${older}` : ""} --apply --expect-plan ${plan.planHash}` : ""}`);
+      return;
+    }
+    const r = t.applyTier(ledger, opengateHome(), { ...(days ? { olderThanDays: days } : {}), ...(flag("expect-plan") ? { expectPlan: flag("expect-plan")! } : {}) });
+    if (!r.ok) { console.error(`opengate: tiering refused — ${r.refused}`); process.exitCode = 2; return; }
+    if (!r.applied) { console.log(`Nothing to move (${r.note}).`); return; }
+    console.log(`Moved ${r.plan.rows} payload(s) (${fmtBytes(r.bytes)}) to ${join(opengateHome(), "cold", r.segment)} (sha256 ${r.sha256.slice(0, 16)}…). Receipt: PayloadsTiered. The file shrinks only after a VACUUM (\`opengate maintain --vacuum\`).`);
+    const reader = t.coldReader(ledger, opengateHome());
+    try {
+      const v = ledger.verify({ cold: reader });
+      const tv = t.verifyTiers(ledger, opengateHome(), { deep: true });
+      if (!v.ok || !tv.ok) { console.error(`opengate: deep verify after tiering FAILED (broken at ${v.brokenAtId ?? "-"}) — restore the backup and keep ${r.segment}`); process.exitCode = 2; return; }
+      console.log(`Deep verify after tiering: OK (${v.count} events, ${v.offloaded ?? 0} offloaded rows re-hashed from segments).`);
+    } finally { reader.close(); }
+  } finally {
+    ledger.close();
+  }
 }
 
 /** Verify and compact the ledger, then refresh its readable redacted mirror. */
@@ -4520,7 +4567,7 @@ function cmdExport(): void {
   const out = flag("out") ?? join(process.cwd(), `opengate-export-${Date.now()}.json`);
   const key = process.env.OPENGATE_BUNDLE_KEY;
   const strictScope = has("strict-scope");
-  const ledger = new Ledger();
+  const ledger = attachCold(new Ledger(), opengateHome());
   try {
     const { bundle, counts } = exportBundle(ledger, { scope, since, key, strictScope });
     writeFileSync(out, JSON.stringify(bundle, null, 2), { encoding: "utf8", mode: 0o600 });
@@ -5423,7 +5470,7 @@ function cmdWhy(): void {
   // rule and decision, the call that ran, the model call and its files — after what that one receipt says (why-event.ts).
   const ev = /^(?:(?:event|decision)\s+)?#?(\d+)$/i.exec(query.trim());
   if (ev) {
-    const l = new Ledger();
+    const l = attachCold(new Ledger(), opengateHome());
     try {
       const id = Number(ev[1]);
       const chain = receiptChain(l, id);
@@ -5436,7 +5483,7 @@ function cmdWhy(): void {
     } finally { l.close(); }
     return;
   }
-  const ledger = new Ledger();
+  const ledger = attachCold(new Ledger(), opengateHome());
   const result = why(new MemoryStore(ledger), ledger.scanAll(), query);
   // Additive: a fact `cite`d to a document paragraph carries that paragraph
   // as extra evidence alongside its ordinary ledger receipts.
@@ -5569,7 +5616,7 @@ function cmdHistory(): void {
     console.log('Usage: opengate history fact <id|"words"> [--as-of <event-id|ISO-8601>] [--json]\n       opengate history file <path>\n       opengate history file <path> --restore <eventId> [--yes]');
     return;
   }
-  const ledger = new Ledger();
+  const ledger = attachCold(new Ledger(), opengateHome());
   const events = ledger.scanAll();
   if (sub === "fact") {
     const asOfRaw = asOfFlag();
@@ -5609,7 +5656,7 @@ function cmdHistoryRestore(path: string | undefined, eventIdRaw: string | undefi
     process.exitCode = 2;
     return;
   }
-  const ledger = new Ledger();
+  const ledger = attachCold(new Ledger(), opengateHome());
   try {
     const report = restoreFile({
       ledger,
@@ -6285,11 +6332,22 @@ function cmdMeasure(): void {
   } catch { /* the verdict stands without its receipt */ }
 }
 
-function cmdVerify(): void {
+async function cmdVerify(): Promise<void> {
   if (!has("anchor") && argv.some((a) => a === "--max-age" || a.startsWith("--max-age="))) { console.error("opengate: --max-age only applies to `verify --anchor`"); process.exitCode = 2; return; }
   if (has("anchor") || argv.some((a) => a.startsWith("--anchor="))) { cmdVerifyAnchor(); return; }
   const ledger = new Ledger();
-  const res = ledger.verify();
+  // ADR-037: only a ledger that was tiered ever loads the tier module; `--deep` re-hashes offloaded rows from their segments.
+  const tiered = ledger.database.prepare("SELECT 1 FROM pragma_table_info('events') WHERE name = 'payload_tier'").get() !== undefined;
+  let tier: { ok: boolean; lines: string[]; absent: string[]; problems: string[] } | null = null;
+  let res;
+  if (tiered) {
+    const t = await import("./ledger-tier.ts");
+    const reader = has("deep") ? t.coldReader(ledger, opengateHome()) : null;
+    try { res = ledger.verify(reader ? { cold: reader } : {}); } finally { reader?.close(); }
+    tier = t.verifyTiers(ledger, opengateHome(), { deep: has("deep") });
+  } else {
+    res = ledger.verify();
+  }
   const foreign = verifyForeign(ledger);
   const foreignLines = renderForeignVerify(foreign);
   const foreignOk = foreign?.ok ?? true;
@@ -6302,12 +6360,19 @@ function cmdVerify(): void {
     // be fully confirmed without the key that sealed these rows.
     console.error(`${res.unverifiable} encrypted event(s) could not be verified: no key (${res.count} events checked).`);
     process.exitCode = 1;
+  } else if (res.absentOffloaded) {
+    console.error(`${res.absentOffloaded} offloaded payload(s) could not be read from their cold segments (${res.count} events checked); chain linkage is intact. Restore the segments to ${join(opengateHome(), "cold")}.`);
+    process.exitCode = 1;
   } else {
     console.log(`OK — ${res.count} events, hash chain intact.`);
     if (res.lateLegacy) console.log(`Note: ${res.lateLegacy} event(s) were written by a process still on older code after the chain moved to the current hash rule; each is pinned by a HashSchemeUpgraded receipt. \`opengate doctor\` names what still runs the old build.`);
   }
   for (const line of foreignLines) (foreignOk ? console.log : console.error)(line);
   if (!foreignOk) process.exitCode = 1;
+  if (tier) {
+    for (const line of tier.lines) (tier.ok ? console.log : console.error)(line);
+    if (!tier.ok) process.exitCode = 1;
+  }
   // ADR-037: when a git anchor remote is configured, its latest anchor must still be in this chain.
   if (res.brokenAtId == null && res.unverifiable === 0) {
     try {
@@ -7103,7 +7168,7 @@ Usage:
   opengate morning [--hours 12] [--json] [--send]        last night on one screen: asks and who answered, auto-approvals, failed jobs, spend, needless asks, doctor !!, backup age; --send posts it to Telegram
   opengate egress report [--days 7] [--json]             where model calls went: per host calls, bytes out/in, attached files (path, size, digest), cost — from receipts, never content
   opengate telegram setup                                connect YOUR bot: token on stdin, message it once, chat id is found and both go to the keychain
-  opengate verify                                        check the hash chain
+  opengate verify [--deep]                               check the hash chain (--deep: re-hash payloads offloaded to cold segments; an absent segment fails)
   opengate verify --anchor [<file>|git:<tag>] [--pubkey <file|base64>] [--max-age <30d|12h|90m|2w>]   is an anchored (signed) chain head still in the chain, and is the anchor fresh enough?
   opengate compliance export --framework owasp-asi|soc2|ai-act-art12 [--from d] [--to d] [--content] --out <dir>
                                                          signed evidence pack (summary.md + JSON + CSV + manifest); evidence mapped to each control, gaps stated, not an attestation
@@ -7120,6 +7185,7 @@ Usage:
   opengate measure compare <before.json> <after.json> [--json]  may two measurement results be compared? deltas only when their stamps match (exit 0/1/2)
   opengate maintain [--vacuum] [--no-mirror] [--retain <days>] [--json]  verify, compact, mirror, and (with --retain) prune derived data
   opengate ledger size [--json]                          the ledger on disk: file and home sizes, events by type and by age (stored payload bytes), an estimated projection, and what an age-based cold tier would move; read-only (design: docs/decisions/ADR-037-ledger-tiering-external-anchor.md)
+  opengate maintain --tier [--older-than 90d] [--apply [--expect-plan <hash>]] [--json]  ADR-037 first layer, off unless run: move old payload text to an immutable cold segment (rows stay, verify stays valid); dry run by default; --apply needs a covering verified backup and is operator-only
   opengate maintain --rekey [--apply]                    re-seal the ledger under OPENGATE_NEW_KEY (current key in OPENGATE_KEY; dry run by default; --apply writes a backup first, then verifies the chain with the new key)
   opengate setup [--yes]                                 the whole install in one guided pass: connect, check, fix, optional features
   opengate tour [--yes]                                  a two-minute walkthrough in a throwaway home: a deny, an ask, receipts, recall; touches nothing of yours (--yes: no pauses)
@@ -7179,7 +7245,7 @@ switch (wantsHelp ? "help" : cmd) {
   case "bridge": await (await import("./panel-web-cmd.ts")).cmdBridge(argv.slice(1)); break;
   case "sealed": (await import("./panel-web-cmd.ts")).cmdSealed(argv.slice(1)); break;
   case "serve": await cmdServe(); break;
-  case "maintain": await drainShadowJudge(); cmdMaintain(); break;
+  case "maintain": if (has("tier")) { await cmdTier(); break; } await drainShadowJudge(); cmdMaintain(); break;
   case "ledger": process.exitCode = (await import("./ledger-size.ts")).cmdLedger(argv.slice(1)); break;
   case "doctor": await cmdDoctor(); break;
   case "status": await cmdStatus(); break;
@@ -7382,7 +7448,7 @@ switch (wantsHelp ? "help" : cmd) {
     } finally { ledger.close(); }
     break;
   }
-  case "verify": cmdVerify(); break;
+  case "verify": await cmdVerify(); break;
   case "anchor": cmdAnchor(); break;
   case "compliance": cmdCompliance(); break;
   case "scan": cmdScan(); break;

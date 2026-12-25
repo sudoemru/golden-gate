@@ -1,8 +1,8 @@
 # ADR-037 · Ledger tiering (payload offload to cold segments) and a scheduled external anchor
 
-**Status:** proposed — design only. Nothing in this ADR is implemented: no migration, no code that moves or
-rewrites a row. The only code that ships with it is the read-only report `opengate ledger size`
-(`src/ledger-size.ts`), which measures what this design would act on.
+**Status:** decision A **first layer implemented, off by default** (`src/ledger-tier.ts`, `opengate maintain --tier`,
+`opengate verify --deep`; see §7). Decision B (scheduled external anchor), holds, anchor v2 and the other readers are not
+implemented. Before this layer the only code was the read-only report `opengate ledger size` (`src/ledger-size.ts`).
 
 **Plan:** v3 §3 rows 42 (data life cycle: tiering + hold) and 48 (external anchor), §7.2 F2 acceptance
 (`du -sh ~/.opengate` ≤ 1.5 GiB after tiering), ledger E20 (hot ledger ≤ 300 MiB, home ≤ 1.5 GiB).
@@ -190,3 +190,34 @@ until released. `doctor` and `ledger size` show active holds and what they pin.
   the chain head hash. An RFC 3161 time-stamp authority is an optional later target. The backup hub is **not**
   used as an anchor (it is written by the same user and holds the data being witnessed). Decided by the owner's
   agent on the owner's behalf; the owner may override.
+
+## 7. What the first layer does (implemented) and what it leaves
+
+`opengate maintain --tier [--older-than 90d] [--apply [--expect-plan <hash>]]`: a dry run by default; `--apply` is
+operator-only (refused for an agent identity, asked by the gate) and nothing schedules it.
+
+- **Allow list, not block list.** Only `PostToolUse`, `PreToolUse`, `UserPromptSubmit`, `Stop`, `SessionStart`,
+  `SubagentStop`, `Notification` and `PreCompact` payloads move (`TIERABLE_TYPES`). §2.3's "named constant of state
+  types that stay hot" is inverted for safety: a type nobody listed stays hot. Calls of the write tools
+  (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) never move because the staleness timeline reads them at any age.
+- **Cited receipts stay hot** (§2.3): any row named by an `event_id` in a `*_sources` table (facts, notes, tasks,
+  reports, goals, agents). How many bytes that pins on a real ledger is still the open measurement of §6.
+- **Schema.** One nullable column `events.payload_tier` (the segment name), added lazily by `--apply` itself. A ledger
+  that never tiers keeps its schema byte for byte; there is no migration step in `migrate.ts`.
+- **Segment.** `<home>/cold/payloads-<first>-<last>.db` (SQLite, `payloads(id, payload)`, exactly as stored, so sealed
+  stays sealed), mode 0400, beside a signed manifest `.json`. Before anything is cleared every row's payload is
+  re-hashed against its stored hash (either hash scheme); one mismatch aborts with nothing written.
+- **Commit.** One transaction clears the payloads (each guarded by `payload = <the value read>`), sets the marker and
+  appends `PayloadsTiered {segment, firstId, lastId, count, bytes, sha256}`. Refused without a verified backup whose
+  head is at or past the newest id to move, without free disk, and on `--expect-plan` mismatch.
+- **Verify.** `verify` checks linkage for offloaded rows and, per segment, receipt coverage, row counts and the file's
+  SHA-256 (a flipped byte fails). An absent segment is listed with its id range and does not fail the default check.
+  `verify --deep` re-hashes every offloaded row from its segment; an absent segment or a changed payload fails it
+  (absent is reported as absent, changed as the broken row).
+- **Readers.** `payloadOf(ledger, home, id)` (src/ledger-cold.ts) returns the row's payload, else the segment's. `attachCold(ledger)`
+  makes the ledger's event readers (`scanAll`, `getMany`, `recent`, `eventsSince`, `ofType*`, `writeEvents`) use it. Routed
+  through it: `why` (chain + single receipt + fact), `history` (fact, file, `--restore`), `bundle export`, `compliance export`,
+  `restore`, and the backup sidecar, which lists the cold segments by SHA-256 (`segments`, only on a tiered ledger) and whose
+  rehearsal fails on a missing or changed segment; the backup also keeps its own copy under `<backups>/cold/` (immutable, copied once). `maintain --rekey` refuses on a ledger that has cold payloads (re-sealing segments is not built yet). A reader that never calls `attachCold` (the analytics scans: friction,
+  gate report, distill, ...) still sees `payload: null` + `offloadedTo` on an offloaded row. Tests (`ledger-tier-readers.test.ts`)
+  compare a tiered ledger with an untiered twin for each routed reader, plain and sealed.

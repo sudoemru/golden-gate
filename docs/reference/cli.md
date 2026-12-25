@@ -114,7 +114,7 @@ Run `opengate help` for the same text in your terminal. Flags in `[brackets]` ar
 | [`trust`](#trust) | "Her şeye onay": every ask of every agent passes unasked for the span (cap approvals.standingMax; operator terminal or the phone card only); govern… |
 | [`uninstall`](#uninstall) | list every hook, MCP server, plugin, skill and proxy entry init registered — changes nothing |
 | [`update`](#update) | newest release → verified install into this binary's own prefix, self-test, rollback on failure; --check only reports |
-| [`verify`](#verify) | check the hash chain |
+| [`verify`](#verify) | check the hash chain (--deep: re-hash payloads offloaded to cold segments; an absent segment fails) |
 | [`verify-harness`](#verify-harness) | proof the gate is wired into one harness: its registration (read-only), a synthetic allow and a synthetic refusal through the registered command in… |
 | [`waste`](#waste) | what work got repeated |
 | [`why`](#why) | the receipts a fact came from |
@@ -541,6 +541,7 @@ opengate log [n] [--session id] [--tool name] [--agent name]
 
 ```
 opengate maintain [--vacuum] [--no-mirror] [--retain <days>] [--json]  verify, compact, mirror, and (with --retain) prune derived data
+opengate maintain --tier [--older-than 90d] [--apply [--expect-plan <hash>]] [--json]  ADR-037 first layer, off unless run: move old payload text to an immutable cold segment (rows stay, verify stays valid); dry run by default; --apply needs a covering verified backup and is operator-only
 opengate maintain --rekey [--apply]                    re-seal the ledger under OPENGATE_NEW_KEY (current key in OPENGATE_KEY; dry run by default; --apply writes a backup first, then verifies the chain with the new key)
 ```
 
@@ -890,7 +891,7 @@ opengate update --check on|off                         update notices (on by def
 ## verify
 
 ```
-opengate verify                                        check the hash chain
+opengate verify [--deep]                               check the hash chain (--deep: re-hash payloads offloaded to cold segments; an absent segment fails)
 opengate verify --anchor [<file>|git:<tag>] [--pubkey <file|base64>] [--max-age <30d|12h|90m|2w>]   is an anchored (signed) chain head still in the chain, and is the anchor fresh enough?
 ```
 

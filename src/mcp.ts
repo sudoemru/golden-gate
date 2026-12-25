@@ -39,6 +39,7 @@ import { friction, renderFriction } from "./friction.ts";
 import { NoteStore, decisionContent, isKind } from "./notes.ts";
 import { redact } from "./redact.ts";
 import { type Ledger, opengateHome } from "./ledger.ts";
+import { attachCold } from "./ledger-cold.ts";
 import { fileURLToPath } from "node:url";
 import { requestPush } from "./sync-runtime.ts";
 import type { MemoryStore } from "./memory.ts";
@@ -390,6 +391,7 @@ function handleLegacy(msg: Req, store: MemoryStore, ledger: Ledger, env: NodeJS.
           case "history": {
             const target = stringArg(args, "target", true)!;
             const key = stringArg(args, "key", true)!;
+            attachCold(ledger, opengateHome());
             if (target === "fact") {
               const result = factHistory(store, ledger.scanAll(), key);
               text = result ? renderFactHistory(result) : "No fact matches that.";

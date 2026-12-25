@@ -1,0 +1,22 @@
+{
+  "schema": "opengate-transcript-v1",
+  "id": "cache-bug",
+  "scope": "/work/shop",
+  "facts": [
+    { "key": "cache-ttl", "content": "The cache entries expire after 300 seconds unless the key starts with static", "confidence": 0.7 },
+    { "key": "cache-store", "content": "The cache is stored in Redis on port 6380 in development and 6379 in staging", "confidence": 0.8 },
+    { "key": "db-migrate", "content": "Database migrations are applied with npm run migrate and always need a dry run first", "confidence": 0.85 },
+    { "key": "owner", "content": "The payments module is owned by the billing team and needs their review", "confidence": 0.75 },
+    { "key": "log-path", "content": "Application logs are written to var/log/app.log and rotated daily", "confidence": 0.6 }
+  ],
+  "context": { "budget": 300, "query": "cache" },
+  "turns": [
+    { "role": "user", "text": "Stale prices show up after a price change. Find out why." },
+    { "role": "agent", "recall": "how long do cache entries live", "needs": ["cache-ttl"] },
+    { "role": "tool", "name": "Read", "finds": "cache-ttl", "text": "export const TTL = 300; // seconds\nexport function ttlFor(key: string) {\n  return key.startsWith('static') ? Infinity : TTL;\n}\n// price keys do not start with static, so they expire after 300 seconds\n// the price writer does not invalidate the key on change" },
+    { "role": "agent", "recall": "where is the cache stored", "needs": ["cache-store"] },
+    { "role": "agent", "recall": "why does the cache keep serving old data after an update", "needs": ["cache-ttl", "cache-store"] },
+    { "role": "agent", "recall": "who has to approve changes to checkout money code", "needs": ["owner"] },
+    { "role": "tool", "name": "Grep", "finds": "owner", "text": "CODEOWNERS:3:src/payments/ @billing-team\nsrc/payments/README.md:1:Owned by the billing team." }
+  ]
+}

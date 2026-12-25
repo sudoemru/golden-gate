@@ -15,6 +15,7 @@
  * Bounded: at most MAX_NODES events, HOPS hops, and only a short id range around an event is read for neighbours.
  */
 import type { Ledger, LedgerEvent } from "./ledger.ts";
+import { attachCold } from "./ledger-cold.ts";
 import { redact } from "./redact.ts";
 import { fmtBytes } from "./format.ts";
 
@@ -117,6 +118,7 @@ function names(e: LedgerEvent, p: P): { nonce: string; grant: string; fp: string
 }
 
 export function receiptChain(ledger: Ledger, startId: number): Chain {
+  attachCold(ledger); // ADR-037: a tiered payload reads from its cold segment, not as null
   const [start] = ledger.getMany([startId]);
   if (!start) return { start: startId, found: false, nodes: [], omitted: 0 };
 

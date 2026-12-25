@@ -80,6 +80,8 @@ export type LedgerEvent = {
    * opened — no key, wrong key, or a corrupt envelope. `payload` is then
    * `null`: consumers must never see ciphertext, only its absence. */
   encrypted?: boolean;
+  /** Cold segment holding this row's payload (ADR-037 tiering); `payload` is then null by design, not by loss. */
+  offloadedTo?: string;
 };
 
 /**
@@ -289,7 +291,14 @@ export type VerifyResult = {
    * are verified, not forgiven; this only says how many writers were on an older build.
    */
   lateLegacy?: number;
+  /** Rows whose payload lives in a cold segment (ADR-037): checked by chain linkage only, unless a cold reader was given. */
+  offloaded?: number;
+  /** With a cold reader (`verify --deep`): offloaded rows whose segment payload could not be read. They fail the check. */
+  absentOffloaded?: number;
 };
+
+/** Where `verify` finds an offloaded row's stored payload (ADR-037); null = segment or row absent. */
+export type ColdReader = (id: number) => string | null;
 
 /** Decrypt a stored payload for reading, or say honestly that it could not be. */
 function openPayload(stored: string | null, sessionId: string, key: Buffer | null): { payload: string | null; encrypted: boolean } {
@@ -321,6 +330,7 @@ function mapRows(rows: Array<Record<string, unknown>>, key: Buffer | null): Ledg
       prevHash: r.prev_hash as string,
       hash: r.hash as string,
       encrypted,
+      ...(typeof r.payload_tier === "string" && r.payload_tier ? { offloadedTo: r.payload_tier } : {}),
     };
   });
 }
@@ -336,9 +346,17 @@ const MANIFEST_TOOL = /(?<![\w.-])(?:rake|bundle|composer|cargo|pip3?|python[0-9
 export class Ledger {
   private db: DatabaseSync;
   private keyState: KeyState;
+  /** Where the ledger file lives; the cold tier (ADR-037) sits beside it. */
+  readonly path: string;
+  /**
+   * Set by `attachCold` (ledger-cold.ts) for the readers that must see tiered payloads (why, history, bundle, compliance,
+   * restore). Unset = a reader that does not know about tiering: an offloaded row reads `payload: null` + `offloadedTo`.
+   */
+  hydrate: ((events: LedgerEvent[]) => LedgerEvent[]) | null = null;
 
   constructor(path: string = defaultDbPath(), env: Record<string, string | undefined> = process.env) {
     mkdirSync(dirname(path), { recursive: true });
+    this.path = path;
     this.db = openSqlite(path);
     // Resolved once, at open time. A malformed OPENGATE_KEY must not crash
     // the ledger — reads still work, `doctor` can still say what is wrong —
@@ -808,12 +826,16 @@ export class Ledger {
    * that honestly: it is true only when nothing was unverifiable AND nothing
    * was broken. "cannot tell" must never render as "it's fine".
    */
-  verify(): VerifyResult {
+  verify(opts: { cold?: ColdReader } = {}): VerifyResult {
     const rows = this.db.prepare("SELECT * FROM events ORDER BY id ASC").all() as Array<{
       id: number; ts: string; agent: string; session_id: string; event_type: string;
       tool_name: string | null; payload: string | null; payload_bytes: number | null; cwd: string | null;
-      prev_hash: string; hash: string;
+      prev_hash: string; hash: string; payload_tier?: string | null;
     }>;
+    // ADR-037: a row whose payload moved to a cold segment keeps its skeleton. Without a cold reader it is checked by linkage
+    // alone (its segment is tied to the chain by the PayloadsTiered receipt, ledger-tier.ts); with one, it is fully re-hashed.
+    let offloaded = 0;
+    let absentOffloaded = 0;
     let prev = GENESIS_HASH;
     let unverifiable = 0;
     const key = this.key;
@@ -832,12 +854,24 @@ export class Ledger {
     for (const r of rows) {
       if (r.prev_hash !== prev) return { ok: false, count: rows.length, brokenAtId: r.id, unverifiable };
       const isReceipt = r.event_type === HASH_UPGRADE_EVENT && !upgraded && mode !== "v2";
-      let plaintext = r.payload;
+      let stored = r.payload;
+      if (stored === null && r.payload_tier) {
+        offloaded++;
+        const cold = opts.cold ? opts.cold(r.id) : null;
+        if (cold === null) {
+          if (opts.cold) absentOffloaded++;
+          running.update(`${r.id}:${r.payload_bytes === null ? "null" : r.payload_bytes}\n`);
+          prev = r.hash;
+          continue;
+        }
+        stored = cold;
+      }
+      let plaintext = stored;
       let readable = true;
-      if (r.payload !== null && isSealed(r.payload)) {
+      if (stored !== null && isSealed(stored)) {
         if (!key) readable = false;
         else {
-          try { plaintext = unseal(key, r.payload, r.session_id); } catch { readable = false; }
+          try { plaintext = unseal(key, stored, r.session_id); } catch { readable = false; }
         }
       }
       if (!readable) {
@@ -885,12 +919,20 @@ export class Ledger {
       running.update(`${r.id}:${r.payload_bytes === null ? "null" : r.payload_bytes}\n`);
       prev = r.hash;
     }
-    return { ok: unverifiable === 0, count: rows.length, brokenAtId: null, unverifiable, ...(lateLegacy ? { lateLegacy } : {}) };
+    return {
+      ok: unverifiable === 0 && absentOffloaded === 0, count: rows.length, brokenAtId: null, unverifiable,
+      ...(lateLegacy ? { lateLegacy } : {}), ...(offloaded ? { offloaded } : {}), ...(absentOffloaded ? { absentOffloaded } : {}),
+    };
+  }
+
+  private read(rows: Array<Record<string, unknown>>): LedgerEvent[] {
+    const events = mapRows(rows, this.key);
+    return this.hydrate ? this.hydrate(events) : events;
   }
 
   /** Events from `ts` on (ISO string), oldest first: a bounded read for windowed reports instead of `scanAll()`. */
   eventsSince(ts: string): LedgerEvent[] {
-    return mapRows(this.db.prepare("SELECT * FROM events WHERE ts >= ? ORDER BY id ASC").all(ts) as Array<Record<string, unknown>>, this.key);
+    return this.read(this.db.prepare("SELECT * FROM events WHERE ts >= ? ORDER BY id ASC").all(ts) as Array<Record<string, unknown>>);
   }
 
   recent(limit = 20, filter: { sessionId?: string; toolName?: string; agent?: string } = {}): LedgerEvent[] {
@@ -900,7 +942,7 @@ export class Ledger {
     if (filter.toolName) { where.push("tool_name = ?"); args.push(filter.toolName); }
     if (filter.agent) { where.push("agent = ?"); args.push(filter.agent); }
     const sql = `SELECT * FROM events ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY id DESC LIMIT ?`;
-    return mapRows(this.db.prepare(sql).all(...args, String(limit)) as Array<Record<string, unknown>>, this.key);
+    return this.read(this.db.prepare(sql).all(...args, String(limit)) as Array<Record<string, unknown>>);
   }
 
   /**
@@ -908,7 +950,7 @@ export class Ledger {
    * index `idx_events_mode_changed` only for this exact predicate, and the gate asks this on its way to a wide grant.
    */
   lastModeChange(): LedgerEvent | null {
-    return mapRows(this.db.prepare("SELECT * FROM events WHERE event_type = 'ModeChanged' ORDER BY id DESC LIMIT 1").all() as Array<Record<string, unknown>>, this.key)[0] ?? null;
+    return this.read(this.db.prepare("SELECT * FROM events WHERE event_type = 'ModeChanged' ORDER BY id DESC LIMIT 1").all() as Array<Record<string, unknown>>)[0] ?? null;
   }
 
   /**
@@ -918,14 +960,14 @@ export class Ledger {
    * on 53,609 events, every 700 ms while an approval waited.
    */
   ofTypeAfter(eventType: string, afterId: number): LedgerEvent[] {
-    return mapRows(this.db.prepare("SELECT * FROM events WHERE id > ? AND event_type = ? ORDER BY id ASC").all(afterId, eventType) as Array<Record<string, unknown>>, this.key);
+    return this.read(this.db.prepare("SELECT * FROM events WHERE id > ? AND event_type = ? ORDER BY id ASC").all(afterId, eventType) as Array<Record<string, unknown>>);
   }
 
   /** Events of several types written after `afterId`, oldest first, in ONE pass over the table (`why` used one pass per type). */
   ofTypesAfter(eventTypes: string[], afterId: number): LedgerEvent[] {
     if (!eventTypes.length) return [];
     const marks = eventTypes.map(() => "?").join(", ");
-    return mapRows(this.db.prepare(`SELECT * FROM events WHERE id > ? AND event_type IN (${marks}) ORDER BY id ASC`).all(afterId, ...eventTypes) as Array<Record<string, unknown>>, this.key);
+    return this.read(this.db.prepare(`SELECT * FROM events WHERE id > ? AND event_type IN (${marks}) ORDER BY id ASC`).all(afterId, ...eventTypes) as Array<Record<string, unknown>>);
   }
 
   /**
@@ -935,7 +977,7 @@ export class Ledger {
    * parameter would scan the table (measured on 60k events, scripts: scan-probe).
    */
   noteStatusEvents(): LedgerEvent[] {
-    return mapRows(this.db.prepare("SELECT * FROM events WHERE event_type = 'NoteGroupStatus' ORDER BY id ASC").all() as Array<Record<string, unknown>>, this.key);
+    return this.read(this.db.prepare("SELECT * FROM events WHERE event_type = 'NoteGroupStatus' ORDER BY id ASC").all() as Array<Record<string, unknown>>);
   }
 
   /**
@@ -943,7 +985,7 @@ export class Ledger {
    * SessionStart briefing check does not walk the ledger).
    */
   briefRemovedAfter(afterId: number): LedgerEvent[] {
-    return mapRows(this.db.prepare("SELECT * FROM events WHERE id > ? AND event_type = 'BriefRemoved' ORDER BY id ASC").all(afterId) as Array<Record<string, unknown>>, this.key);
+    return this.read(this.db.prepare("SELECT * FROM events WHERE id > ? AND event_type = 'BriefRemoved' ORDER BY id ASC").all(afterId) as Array<Record<string, unknown>>);
   }
 
   /** The newest event id, or 0 for an empty ledger. */
@@ -960,17 +1002,17 @@ export class Ledger {
    * real ledger says otherwise, not before.
    */
   scanAll(): LedgerEvent[] {
-    return mapRows(this.db.prepare("SELECT * FROM events ORDER BY id ASC").all() as Array<Record<string, unknown>>, this.key);
+    return this.read(this.db.prepare("SELECT * FROM events ORDER BY id ASC").all() as Array<Record<string, unknown>>);
   }
 
   /** Only writes that can invalidate event-backed provenance, oldest first. */
   writeEvents(): LedgerEvent[] {
-    return mapRows(this.db.prepare(
+    return this.read(this.db.prepare(
       `SELECT * FROM events
        WHERE event_type = 'PostToolUse'
          AND tool_name IN ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
        ORDER BY id ASC`,
-    ).all() as Array<Record<string, unknown>>, this.key);
+    ).all() as Array<Record<string, unknown>>);
   }
 
   /**
@@ -1015,7 +1057,7 @@ export class Ledger {
         .all(...chunk) as Array<Record<string, unknown>>);
     }
     rows.sort((a, b) => Number(a.id) - Number(b.id));
-    return mapRows(rows, this.key);
+    return this.read(rows);
   }
 
   stats(): { total: number; byTool: Array<{ tool: string; n: number }>; byAgent: Array<{ agent: string; n: number }>; byDay: Array<{ day: string; n: number }> } {
@@ -1143,6 +1185,10 @@ export class Ledger {
   rekey(next: Buffer, opts: { apply: boolean }): { resealed: number; plain: number; unreadable: number } {
     const current = this.key;
     if (!current) throw new KeyError("the current OPENGATE_KEY is not set or not usable — nothing sealed can be re-sealed without it");
+    // ADR-037: sealed payloads that moved to cold segments are not re-sealed by this pass; rotating the key would strand them.
+    const tiered = (this.db.prepare("SELECT 1 FROM pragma_table_info('events') WHERE name = 'payload_tier'").get() !== undefined)
+      && this.db.prepare("SELECT 1 FROM events WHERE payload_tier IS NOT NULL LIMIT 1").get() !== undefined;
+    if (tiered) throw new Error("this ledger has payloads in cold segments (maintain --tier); re-keying them is not supported yet — nothing was changed");
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const rows = this.db.prepare("SELECT id, session_id, payload FROM events WHERE payload LIKE 'enc:v1:%' ORDER BY id").all() as Array<{ id: number; session_id: string; payload: string }>;

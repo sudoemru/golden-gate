@@ -806,6 +806,8 @@ const GOVERNANCE_VERBS = [
   // The recorder: a UserPromptSubmit it records answers a pending in-session code (session-approval.ts).
   // Only the harness runs it; piped from the agent's shell it forges the operator's answer (S-398).
   "hook",
+  // Moving old payloads out of the ledger rewrites it (ledger-tier.ts, ADR-037): the dry run only reads and stays free.
+  "maintain\\b(?=[^|;&\\n]{0,300}--tier\\b)[^|;&\\n]{0,300}--apply\\b",
   "policy\\s+(?:compile(?![^|;&\\n]*--check)|prune\\b[^|;&\\n]*--apply|refresh\\b[^|;&\\n]*--write|pack\\s+(?:apply|remove))",
 ].join("|");
 // Scanning cost (#99): the path in front of the binary may hold `$(…)` substitutions, and `(` is

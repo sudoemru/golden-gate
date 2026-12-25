@@ -30,6 +30,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Ledger, opengateHome, type LedgerEvent } from "./ledger.ts";
+import { attachCold } from "./ledger-cold.ts";
 import { MemoryStore } from "./memory.ts";
 import { NoteStore } from "./notes.ts";
 import { RuleStore } from "./rules.ts";
@@ -308,6 +309,7 @@ export function route(pathname: string, params: URLSearchParams, ledger: Ledger)
       // what history.ts already computes; every string passes redact().
       const fact = params.get("fact");
       const file = params.get("file");
+      attachCold(ledger);
       if (fact) {
         const h = factHistory(new MemoryStore(ledger), ledger.scanAll(), fact);
         if (!h) return { status: 404, body: { error: "no such fact" } };

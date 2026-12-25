@@ -15,10 +15,11 @@
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Ledger, type VerifyResult } from "./ledger.ts";
 import { judgeSignature, signDoc, type DocSignature, type SignatureOptions } from "./backup-sign.ts";
+import { SEGMENT_NAME, coldDir, hasTierColumn } from "./ledger-cold.ts";
 
 export const BACKUP_KEEP = 3;
 /** A backup older than this is reported as stale by doctor. */
@@ -26,7 +27,11 @@ export const BACKUP_STALE_DAYS = 7;
 /** Free space needed before copying, as a multiple of the ledger's size (the copy, plus WAL headroom). */
 const FREE_FACTOR = 1.5;
 
+/** A cold payload segment (ADR-037) the backup's ledger copy points at: immutable, so listed by digest and copied once. */
+export type SidecarSegment = { file: string; sha256: string | null; bytes: number | null };
 export type Sidecar = { v: 1; file: string; at: string; events: number; headId: number | null; head: string | null; sha256: string; bytes: number; unverifiable: number;
+  /** Cold segments the ledger copy references, by digest (null = absent on this machine at backup time). Only present on a tiered ledger. */
+  segments?: SidecarSegment[];
   /** Device-key signature over every other field (backup-sign.ts). Absent on backups made before signing. */
   signature?: DocSignature };
 export type BackupResult = { ok: true; sidecar: Sidecar; path: string; removed: string[] } | { ok: false; reason: string };
@@ -50,6 +55,20 @@ export function headOf(path: string): { events: number; headId: number | null; h
 export function verifyCopy(path: string, env: Record<string, string | undefined>): VerifyResult {
   const l = new Ledger(path, env);
   try { return l.verify(); } finally { l.close(); }
+}
+
+/** The cold segments a ledger file's rows point at, with their digests as found in `<home>/cold`. */
+export function segmentList(ledgerCopy: string, home: string): SidecarSegment[] {
+  const d = new DatabaseSync(ledgerCopy, { readOnly: true });
+  let names: string[] = [];
+  try {
+    if (hasTierColumn(d)) names = (d.prepare("SELECT DISTINCT payload_tier AS t FROM events WHERE payload_tier IS NOT NULL ORDER BY t").all() as Array<{ t: string }>).map((r) => r.t);
+  } finally { d.close(); }
+  return names.map((file) => {
+    const p = join(coldDir(home), file);
+    if (!SEGMENT_NAME.test(file) || !existsSync(p)) return { file, sha256: null, bytes: null };
+    return { file, sha256: sha256File(p), bytes: statSync(p).size };
+  });
 }
 
 export function listBackups(dir: string): Array<{ path: string; sidecar: Sidecar | null }> {
@@ -88,6 +107,27 @@ export function makeBackup(ledgerPath: string, dir: string, opts: { keep?: numbe
     const v = verifyCopy(tmp, env);
     if (v.brokenAtId !== null) return { ok: false, reason: `the copy's hash chain breaks at event ${v.brokenAtId} — not kept (run \`opengate verify\` on the live ledger)` };
     const sidecar: Sidecar = { v: 1, file, at: now.toISOString(), ...head, sha256: sha256File(tmp), bytes: statSync(tmp).size, unverifiable: v.unverifiable };
+    const segments = segmentList(tmp, opts.home ?? dirname(ledgerPath));
+    const lost = segments.filter((g) => g.sha256 === null).map((g) => g.file);
+    if (lost.length) return { ok: false, reason: `cold payload segment(s) missing beside the ledger: ${lost.join(", ")} — a backup without them would not restore the payloads; put them back in ${coldDir(opts.home ?? dirname(ledgerPath))} first` };
+    if (segments.length) {
+      sidecar.segments = segments;
+      // Immutable, so copied once: the backup dir keeps its own `cold/` and a restore point does not depend on the live one.
+      const keepDir = join(dir, "cold");
+      for (const g of segments) {
+        if (g.sha256 === null) continue;
+        const to = join(keepDir, g.file);
+        if (existsSync(to)) {
+          if (sha256File(to) === g.sha256) continue;
+          // Segments are immutable: a different file under the same name means one of them changed. Never overwrite a restore point's copy.
+          return { ok: false, reason: `cold segment ${g.file} in ${keepDir} differs from the one beside the ledger — one of them changed; inspect both, nothing was backed up` };
+        }
+        mkdirSync(keepDir, { recursive: true, mode: 0o700 });
+        copyFileSync(join(coldDir(opts.home ?? dirname(ledgerPath)), g.file), to);
+        chmodSync(to, 0o400);
+        if (sha256File(to) !== g.sha256) { rmSync(to, { force: true }); return { ok: false, reason: `cold segment ${g.file} changed while it was being copied — nothing was backed up` }; }
+      }
+    }
     if (opts.home) sidecar.signature = signDoc(opts.home, sidecar);
     renameOrCopy(tmp, final);
     chmodSync(final, 0o600);
@@ -114,7 +154,7 @@ export type Rehearsal = {
   ok: boolean;
   file: string;
   /** Each step, in order; the first failing one is the reason. */
-  steps: Array<{ step: "sidecar" | "signature" | "integrity" | "chain" | "head" | "witness"; ok: boolean; detail: string }>;
+  steps: Array<{ step: "sidecar" | "signature" | "integrity" | "chain" | "head" | "segments" | "witness"; ok: boolean; detail: string }>;
   events: number | null;
   /** Live events newer than the backup's head: what a restore to this point would drop. */
   wouldLose: number | null;
@@ -161,6 +201,26 @@ export function rehearse(backupPath: string, ledgerPath: string, env: Record<str
       return out(false, h.events);
     }
     steps.push({ step: "head", ok: true, detail: `head #${h.headId ?? "-"} matches the sidecar` });
+    // The segments the COPY points at are the truth, not the sidecar: a sidecar that omits one cannot hide it.
+    const referenced = segmentList(copy, dirname(ledgerPath)).map((g) => g.file).sort();
+    const listed = (sc.segments ?? []).map((g) => g.file).sort();
+    if (JSON.stringify(referenced) !== JSON.stringify(listed)) {
+      steps.push({ step: "segments", ok: false, detail: `the backup's ledger points at cold segment(s) [${referenced.join(", ") || "none"}] but its sidecar lists [${listed.join(", ") || "none"}]` });
+      return out(false, h.events);
+    }
+    if (sc.segments?.length) {
+      // ADR-037 §2.5: every cold segment the backup lists must be present beside the live ledger and match its digest.
+      const bad: string[] = [];
+      for (const g of sc.segments) {
+        // The restore point must carry its own copy (`<backups>/cold/`): a live segment says nothing about a restore after the live ledger is lost.
+        const p = join(dirname(backupPath), "cold", g.file);
+        if (g.sha256 === null) bad.push(`${g.file} (absent when the backup was made)`);
+        else if (!SEGMENT_NAME.test(g.file) || !existsSync(p)) bad.push(`${g.file} (missing from the backup)`);
+        else if (sha256File(p) !== g.sha256) bad.push(`${g.file} (digest differs)`);
+      }
+      steps.push({ step: "segments", ok: bad.length === 0, detail: bad.length ? `cold segment problem: ${bad.join("; ")}` : `${sc.segments.length} cold segment(s) present and matching` });
+      if (bad.length) return out(false, h.events);
+    }
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

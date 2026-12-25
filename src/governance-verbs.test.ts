@@ -92,6 +92,7 @@ const GOVERNANCE_VERBS: Record<string, string[]> = {
   "the engagement scope (what offensive tools may be aimed at)": ["scope set --target 10.0.0.0/24", "scope clear", "scope  set --target a.example.com --for 8h"],
   "acknowledging degraded-mode audit debt": ["debt review --ack", "debt  review --ack --note \"looked\"", "debt review --json --ack", "de'bt' review --ack"],
   "accepting a changed repo policy": ["repo-policy accept", "repo-policy  accept --dir /work/p", "repo-pol'icy' accept"],
+  "moving old ledger payloads to a cold segment": ["maintain --tier --apply", "maintain --tier --older-than 30d --apply --expect-plan abc", "maintain --apply --tier", "main'tain' --tier --apply"],
   "lifting the incident mode": ["mode normal", "mode  normal", "mode normal --reason \"false alarm\""],
   "promotion of instructions the agent will load": ["forge accept 3"],
   // The recorder is the approval channel of the in-session path: a UserPromptSubmit it records
@@ -164,6 +165,10 @@ test("built-in: ordinary agent use of Golden Gate stays free (an ask in auto mod
     "opengate debt review",
     "opengate debt review --json",
     "opengate repo-policy status",
+    "opengate maintain --tier",
+    "opengate maintain --tier --older-than 30d --json",
+    "opengate maintain --vacuum",
+    "opengate verify --deep",
     "opengate repo-policy status --json",
     "opengate lanes report",
     "opengate scope show --json",
