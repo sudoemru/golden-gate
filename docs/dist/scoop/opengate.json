@@ -1,5 +1,5 @@
 {
-    "version": "0.9.0-beta.39",
+    "version": "0.9.0-beta.40",
     "description": "Tamper-evident action ledger and approval gate for AI coding agents",
     "homepage": "https://github.com/sudoemru/golden-gate",
     "license": "MIT",
@@ -9,8 +9,8 @@
         "The url must be reachable without a login (public repo or public asset mirror); do not put a token in a manifest."
     ],
     "depends": "nodejs-lts",
-    "url": "https://github.com/sudoemru/golden-gate/releases/download/v0.9.0-beta.39/sudoemru-open-gate-0.9.0-beta.39.tgz",
-    "hash": "5a4a0b2598135fedf8333dd3464cf6c893a337eb789ec4c8d0aa27cb034c2326",
+    "url": "https://github.com/sudoemru/golden-gate/releases/download/v0.9.0-beta.40/sudoemru-open-gate-0.9.0-beta.40.tgz",
+    "hash": "9437a8d88b89afb813c16036422c8b97b2f630b5688fa8bb36e8075fd038149a",
     "extract_dir": "package",
     "bin": [
         [

@@ -796,6 +796,8 @@ const GOVERNANCE_VERBS = [
   "debt\\s+review\\b[^|;&]{0,200}--ack",
   // Accepting a changed repo policy applies it (repo-policy-pin.ts); `repo-policy status` only reads.
   "repo-policy\\s+accept\\b",
+  // Accepting a repo profile applies its ask rules (repo-profile.ts); `repo profile` with --show/--write/--diff only reads or writes a proposal.
+  "repo\\s+profile\\b[^|;&\\n]{0,200}--accept",
   // "Her şeye onay": opening it lets every ask pass unasked for a span — the widest loosening there is. `trust off` (only
   // tightens) and `trust status` stay free.
   "trust\\s+all",

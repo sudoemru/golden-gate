@@ -6996,6 +6996,7 @@ Usage:
   opengate halt [--reason "…"] [--for 1h] [--keep-processes] | halt status | resume   kill switch: deny every tool call but reading the project, and stop the child processes the governed sessions started (operator only; the halt follows to synced devices, the process stop is local)
   opengate debt status | review [--json] [--ack [--note "…"]]   calls the gate allowed while it ran degraded (judge/ledger/counters down): count, list, and the operator's receipted acknowledgment (--ack: your own terminal)
   opengate repo-policy status [--dir <repo>] [--json] | accept [--dir <repo>]   the repo's .opengate/policy.json is pinned by contractHash on first sight; a change is not applied until you accept it (accept: your own terminal)
+  opengate repo profile [--show | --write | --diff | --accept] [--dir <repo>] [--json]   detect the repo's stack, test commands and risky paths; --write proposes .opengate/profile.json (ask rules only), applied after you --accept it (your own terminal); a profile can tighten, never loosen
   opengate lanes report [--repo <dir>]… [--scan <dir>]… [--base <ref>] [--stale-days N] [--json]   read-only: git worktrees per repo — age, last activity, size, merged or not, and cleanup commands to print (never run)
   opengate scope set --target <host|ip|cidr|*.domain>… [--for 8h|--until <ISO>] [--outside ask|deny] [--network] [--hours HH:MM-HH:MM] [--note …] | scope show [--json] | scope clear   the engagement scope (scope.json): what offensive tools may be aimed at (set/clear: operator only)
   opengate pace [--json] | set <claude|codex> --used <n> --resets "tue 03:00" | record | env | args <tool> | apply | revert   limit-aware pacing (off by default): spread what is left of a plan's weekly limit until it resets; recommends, and when on sets, the effort for new sessions (docs/pace.md)
@@ -7266,6 +7267,7 @@ switch (wantsHelp ? "help" : cmd) {
   case "halt": await cmdHalt(); break;
   case "debt": process.exitCode = (await import("./degraded-debt.ts")).cmdDebt(argv.slice(1), { home: opengateHome(), actor: actorFromEnv(), session: sessionFromEnv(), cwd: process.cwd() }); break;
   case "repo-policy": process.exitCode = (await import("./repo-policy-pin.ts")).cmdRepoPolicy(argv.slice(1), { home: opengateHome(), cwd: process.cwd(), actor: actorFromEnv(), session: sessionFromEnv() }); break;
+  case "repo": process.exitCode = (await import("./repo-profile.ts")).cmdRepo(argv.slice(1), { home: opengateHome(), cwd: process.cwd(), actor: actorFromEnv(), session: sessionFromEnv() }); break;
   case "lanes": process.exitCode = (await import("./lanes-report.ts")).cmdLanes(argv.slice(1), { cwd: process.cwd() }); break;
   case "scope": process.exitCode = (await import("./scope-cmd.ts")).cmdScope(argv.slice(1), { home: opengateHome(), actor: actorFromEnv(), session: sessionFromEnv(), cwd: process.cwd() }); break;
   case "gated": { const rc = await (await import("./gated-cmd.ts")).cmdGated(argv.slice(1)); if (rc >= 0) process.exitCode = rc; break; }

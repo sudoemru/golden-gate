@@ -132,6 +132,11 @@ export async function decideGate(argv: string[], opts: { raw?: string; guard?: D
         const pin = (await import("./repo-policy-pin.ts")).gatePinStep(opengateHome(), process.cwd(), ledger);
         if (pin) { repoPolicyHeld = pin; projectPolicy = null; }
       }
+      // Repo profile (repo-profile.ts, ADR-038): ask rules from an operator-accepted .opengate/profile.json; loaded only when the file exists.
+      if (existsSync(join(process.cwd(), ".opengate", "profile.json"))) {
+        const extra = (await import("./repo-profile.ts")).acceptedProfileRules(opengateHome(), process.cwd());
+        if (extra) projectPolicy = projectPolicy ? { ...projectPolicy, rules: [...projectPolicy.rules, ...extra] } : { version: 1, default: "allow", rules: extra };
+      }
       clock.lap("policy");
       const jc = policy.judge;
       // The providers are loaded only by a decision that asks the judge in line (judge-pick.ts `gateJudge`): always in
